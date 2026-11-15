@@ -1,2 +1,5 @@
 .DS_Store
 本地预览.command
+# 简历页和照片只留在本地，不发布到网站上
+work.html
+img/
