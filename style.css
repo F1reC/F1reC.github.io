@@ -85,7 +85,7 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .control, .about-panel, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
 /* 简介像从雾里浮出来：收起时微微模糊；自动弹出时浮现得更慢 */
 .about-panel { transition: opacity 0.7s ease, filter 0.7s ease; }
-.interface:not(.is-about-open) .about-panel { filter: blur(5px); }
+@media (hover: hover) and (pointer: fine) { .interface:not(.is-about-open) .about-panel { filter: blur(5px); } }
 .interface.is-gentle .about-panel { transition-duration: 1.8s; }
 @media (prefers-reduced-motion: reduce) { .about-panel, .interface.is-gentle .about-panel { transition-duration: 0.3s; filter: none; } }
 
@@ -135,8 +135,9 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .about-panel:lang(zh) p { margin-bottom: 1em; }
 .about-panel p:last-child { margin: 0; }
 .about-name { font-style: italic; }
-.about-panel a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #ffffff70; text-underline-offset: 0.22em; cursor: pointer; transition: text-decoration-color 0.36s var(--gentle-ease); }
-.about-panel a:hover, .about-panel a:focus-visible { text-decoration-color: #fff; }
+/* 链接下划线用背景细线画：iOS / 微信里的 text-decoration 下划线会错位，飘到文字下面很远 */
+.about-panel a, .song-toggle { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.about-panel a:hover, .about-panel a:focus-visible, .song-toggle:hover, .song-toggle:focus-visible { background-image: linear-gradient(#fff, #fff); }
 
 .interface.is-about-open .about-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
 
@@ -148,8 +149,6 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .waveform-notes { position: absolute; left: 50%; top: calc(100% + 34px); transform: translateX(-50%); width: min(24em, calc(100vw - 32px)); text-align: center; line-height: 1.7; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
 .waveform-notes p { margin: 0 0 1em; }
 .waveform-notes p:last-child { margin: 0; }
-.song-toggle { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #ffffff70; text-underline-offset: 0.22em; transition: text-decoration-color 0.36s var(--gentle-ease); }
-.song-toggle:hover, .song-toggle:focus-visible { text-decoration-color: #fff; }
 .waveform-canvas { display: block; height: 104px; filter: drop-shadow(0 0 5px rgb(7 17 19 / 0.28)); }
 .waveform-artist, .waveform-title { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; cursor: pointer; transition: opacity var(--fade) var(--fade-ease); }
 .waveform-artist { right: calc(100% + 24px); }
@@ -158,7 +157,13 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .track-waveform.is-metadata-hidden .waveform-artist, .track-waveform.is-metadata-hidden .waveform-title { opacity: 0; }
 .waveform-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: 104px; }
 .waveform-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
-@media (max-width: 700px) { .track-waveform, .waveform-canvas { height: 88px; } }
+@media (max-width: 700px) {
+  .track-waveform, .waveform-canvas { height: 88px; }
+  .waveform-artist, .waveform-title { top: auto; right: auto; left: 50%; transform: translateX(-50%); }
+  .waveform-artist { bottom: calc(100% + 10px); }
+  .waveform-title { top: calc(100% + 10px); }
+  .waveform-notes { top: calc(100% + 64px); }
+}
 .interface:not(.is-resting) .control { opacity: 0; pointer-events: none; }
 
 /* time dial */

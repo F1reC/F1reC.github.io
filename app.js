@@ -469,7 +469,8 @@ function drawWaveform(force) {
   const c = $('#waveform-canvas')
   const dpr = devicePixelRatio || 1
   const H = c.offsetHeight || 104
-  const W = peaks.length * 5
+  const W = Math.min(peaks.length * 5, innerWidth - 32) // 手机上按屏幕宽度缩窄，不出屏
+  const step = W / peaks.length
   if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; c.style.width = `${W}px` }
   const x = c.getContext('2d')
   x.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -483,14 +484,15 @@ function drawWaveform(force) {
     const h = Math.max(2, p * (H - 4))
     x.strokeStyle = `rgb(255 255 255 / ${0.5 + 0.5 * smooth(0, 1, prog * peaks.length - i)})`
     x.beginPath()
-    x.moveTo(i * 5 + 2.5, (H - h) / 2)
-    x.lineTo(i * 5 + 2.5, (H + h) / 2)
+    x.moveTo(i * step + step / 2, (H - h) / 2)
+    x.lineTo(i * step + step / 2, (H + h) / 2)
     x.stroke()
   })
   if (!seeking) $('#waveform-range').value = Math.round(prog * 1000)
   const r = $('#track-waveform').getBoundingClientRect()
   const a = $('#waveform-artist').offsetWidth, t = $('#waveform-title').offsetWidth
-  $('#track-waveform').classList.toggle('is-metadata-hidden', r.left - 24 - a < 16 || r.right + 24 + t > innerWidth - 16)
+  // 宽屏上作曲者和歌名放在波形左右，放不下就藏起来；手机上它们改放在波形上下（见 style.css）
+  $('#track-waveform').classList.toggle('is-metadata-hidden', innerWidth > 700 && (r.left - 24 - a < 16 || r.right + 24 + t > innerWidth - 16))
 }
 
 function bindMusic() {
