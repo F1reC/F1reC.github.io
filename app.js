@@ -297,12 +297,12 @@ function updateFavicon(min) {
   $('#site-favicon').href = c.toDataURL('image/png')
 }
 
-// ---------------------------------------------------------------- views (resting / about / time / waveform)
+// ---------------------------------------------------------------- views (resting / about / works / time / waveform)
 
 let view = 'resting'
-const VIEW_CLASS = { about: 'is-about-open', time: 'is-time-selected', waveform: 'is-waveform-open' }
-const VIEW_EL = { about: '#about-panel', time: '#time-scrubber', waveform: '#track-waveform' }
-const VIEW_TRIGGER = { about: '#site-title', time: '#time-button', waveform: '#track-title' }
+const VIEW_CLASS = { about: 'is-about-open', works: 'is-works-open', time: 'is-time-selected', waveform: 'is-waveform-open' }
+const VIEW_EL = { about: '#about-panel', works: '#works-panel', time: '#time-scrubber', waveform: '#track-waveform' }
+const VIEW_TRIGGER = { about: '#site-title', works: '#works-title', time: '#time-button', waveform: '#track-title' }
 
 function setView(next) {
   if (next === view) next = 'resting'
@@ -318,6 +318,7 @@ function setView(next) {
     $(VIEW_TRIGGER[k]).setAttribute('aria-expanded', String(on))
   }
   if (next === 'about') { introShown = true; $('#about-panel').focus({ preventScroll: true }) }
+  if (next === 'works') $('#works-panel').focus({ preventScroll: true })
   if (next === 'time') layoutTicks(minutesNow())
   if (next === 'waveform') drawWaveform(true)
   if (next === 'resting' && prev !== 'resting') $(VIEW_TRIGGER[prev]).focus({ preventScroll: true })
@@ -568,7 +569,7 @@ function drawRing(x, y) {
 function nearText(x, y) {
   for (const el of document.querySelectorAll('.cursor-text')) {
     if (!el.offsetParent || getComputedStyle(el).visibility === 'hidden') continue
-    const op = parseFloat(getComputedStyle(el.closest('.control, .about-panel, .track-waveform, .time-scrubber, .context-links') || el).opacity)
+    const op = parseFloat(getComputedStyle(el.closest('.control, .about-panel, .works-panel, .track-waveform, .time-scrubber, .context-links') || el).opacity)
     if (op < 0.05) continue
     const r = el.getBoundingClientRect()
     if (!r.width) continue
@@ -594,7 +595,7 @@ function drawSkyDot(x, y) {
 
 function updateCursor(x, y) {
   if (!fine || !lake) return
-  const overUi = document.elementFromPoint(x, y)?.closest('.control, .time-scrubber, .track-waveform, .about-panel, .context-links')
+  const overUi = document.elementFromPoint(x, y)?.closest('.control, .time-scrubber, .track-waveform, .about-panel, .works-panel, .context-links')
   const near = !overUi && nearText(x, y)
   lakeEl.classList.toggle('is-near-text', near)
   const onWater = !overUi && !near && drawRing(x, y)
@@ -842,8 +843,10 @@ async function boot() {
   menu.addEventListener('click', (e) => { if (e.target.closest('a') && e.target.id !== 'change-scene') closeMenu() })
   $('#time-button').addEventListener('click', () => setView('time'))
   $('#site-title').addEventListener('click', () => setView('about'))
+  $('#works-title').addEventListener('click', () => setView('works'))
   document.addEventListener('pointerdown', (e) => {
     if (view === 'about' && !introHeld() && !e.target.closest('.about-panel, .site-title')) setView('resting')
+    if (view === 'works' && !e.target.closest('.works-panel, .works-title')) setView('resting')
     if (view === 'waveform' && !e.target.closest('.track-waveform, .track-title')) setView('resting')
   }, true)
   measureDial()

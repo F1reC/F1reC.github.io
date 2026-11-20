@@ -82,14 +82,14 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .interface { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity var(--fade) var(--fade-ease); }
 .lake.is-context-menu-open .interface { opacity: 0; }
 .control { pointer-events: auto; text-shadow: var(--halo); }
-.control, .about-panel, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
-/* 简介像从雾里浮出来：收起时微微模糊；自动弹出时浮现得更慢 */
-.about-panel { transition: opacity 0.7s ease, filter 0.7s ease; }
-@media (hover: hover) and (pointer: fine) { .interface:not(.is-about-open) .about-panel { filter: blur(5px); } }
+.control, .about-panel, .works-panel, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
+/* 简介像从雾里浮出来：收起时微微模糊；自动弹出时浮现得更慢。作品列表也这样浮出来 */
+.about-panel, .works-panel { transition: opacity 0.7s ease, filter 0.7s ease; }
+@media (hover: hover) and (pointer: fine) { .interface:not(.is-about-open) .about-panel, .interface:not(.is-works-open) .works-panel { filter: blur(5px); } }
 .interface.is-gentle .about-panel { transition-duration: 1.8s; }
-@media (prefers-reduced-motion: reduce) { .about-panel, .interface.is-gentle .about-panel { transition-duration: 0.3s; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .about-panel, .works-panel, .interface.is-gentle .about-panel { transition-duration: 0.3s; filter: none; } }
 
-.time-button, .site-title {
+.time-button, .site-title, .works-title {
   position: absolute;
   left: var(--safe-left);
   top: 50%;
@@ -100,6 +100,8 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 }
 .time-button { transform: translateY(-100%); }
 .site-title { transform: translateY(-2px); }
+/* 作品：排在名字下面，行距和上面两行一样 */
+.works-title { transform: translateY(calc(100% - 4px)); }
 .time-numerals { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .time-meridiem { margin-left: 0.28em; }
 
@@ -118,9 +120,9 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .interface.is-resting .track-title:not(.is-playing) { opacity: 0.6; }
 
 /* ---------------------------------------------------------------- overlays */
-.about-panel, .time-scrubber, .track-waveform { position: absolute; opacity: 0; pointer-events: none; }
+.about-panel, .works-panel, .time-scrubber, .track-waveform { position: absolute; opacity: 0; pointer-events: none; }
 
-.about-panel {
+.about-panel, .works-panel {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
@@ -130,16 +132,17 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
   text-wrap: pretty;
   text-shadow: 0 0 0.25em rgb(7 17 19 / 0.22), 0 0 0.65em rgb(7 17 19 / 0.38), 0 0 1.2em rgb(7 17 19 / 0.22);
 }
-.about-panel p { margin: 0 0 1.28em; }
-.about-panel:lang(zh) { line-height: 1.7; }
+.about-panel p, .works-panel p { margin: 0 0 1.28em; }
+.about-panel:lang(zh), .works-panel:lang(zh) { line-height: 1.7; }
 .about-panel:lang(zh) p { margin-bottom: 1em; }
-.about-panel p:last-child { margin: 0; }
+.works-panel:lang(zh) p { margin-bottom: 1.5em; }
+.about-panel p:last-child, .works-panel p:last-child { margin: 0; }
 .about-name { font-style: italic; }
 /* 链接下划线用背景细线画：iOS / 微信里的 text-decoration 下划线会错位，飘到文字下面很远 */
-.about-panel a, .song-toggle { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.about-panel a:hover, .about-panel a:focus-visible, .song-toggle:hover, .song-toggle:focus-visible { background-image: linear-gradient(#fff, #fff); }
+.about-panel a, .works-panel a, .song-toggle { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.about-panel a:hover, .about-panel a:focus-visible, .works-panel a:hover, .works-panel a:focus-visible, .song-toggle:hover, .song-toggle:focus-visible { background-image: linear-gradient(#fff, #fff); }
 
-.interface.is-about-open .about-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+.interface.is-about-open .about-panel, .interface.is-works-open .works-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
 
 /* 波形面板（沿用原版）：左边作曲者，中间波形，右边歌名；暂停时整体淡一些 */
 .track-waveform { left: 50%; top: calc(50% - 120px); height: 104px; transform: translate(-50%, -50%); text-shadow: var(--halo); }
