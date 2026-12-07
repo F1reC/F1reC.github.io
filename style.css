@@ -137,6 +137,21 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .about-panel:lang(zh) p { margin-bottom: 1em; }
 .works-panel:lang(zh) p { margin-bottom: 1.5em; }
 .about-panel p:last-child, .works-panel p:last-child { margin: 0; }
+/* 作品多了以后：比屏幕高时在面板里上下滑，上下边缘淡出 */
+.works-panel {
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  width: min(24.9em, calc(100vw - 24px));
+  padding: 1.5em 1.2em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.5em, #000 calc(100% - 1.5em), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.5em, #000 calc(100% - 1.5em), transparent 100%);
+}
+.works-panel::-webkit-scrollbar { display: none; }
+@media (max-width: 700px) { .works-panel { padding-left: 0; padding-right: 0; } }
 .about-name { font-style: italic; }
 /* 链接下划线用背景细线画：iOS / 微信里的 text-decoration 下划线会错位，飘到文字下面很远 */
 .about-panel a, .works-panel a, .song-toggle { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
