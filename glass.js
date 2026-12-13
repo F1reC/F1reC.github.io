@@ -8,6 +8,15 @@
 // 面板中间的毛玻璃（模糊）挪到面板下面一块同样大小的 .works-blur 上，四边用遮罩淡出，露出边缘那圈清楚的折射。
 // 只在 Chromium 桌面（精确指针、宽于 700）且湖面是 WebGL 时开启；Safari、手机、湖面没起来时，面板保持原来的毛玻璃。
 
+// 两档：light（轻：边缘 24px、最多折 10px）和 strong（明显：边缘 48px、最多折 24px，边上有高光弧线和内侧暗边）。
+// 最后只留一档时改这里；地址后面加 ?glass=light / ?glass=strong 可以临时对比
+const GLASS_LEVEL = 'strong'
+const LEVELS = { light: { band: 24, depth: 10 }, strong: { band: 48, depth: 24 } }
+const level = () => {
+  const q = new URLSearchParams(location.search).get('glass')
+  return LEVELS[q] ? q : GLASS_LEVEL
+}
+
 // 只在 Chromium 桌面上开：WebKit（Safari）对带遮罩的 backdrop-filter 不做模糊，面板会透得看不清字；
 // Firefox 没核对过，也先留在毛玻璃上
 const chromium = () => !!navigator.userAgentData?.brands?.some((b) => /Chromium/.test(b.brand))
@@ -31,6 +40,7 @@ function followLight(el) {
 
 export function initGlass(lake) {
   const panel = document.querySelector('#about-panel')
+  document.documentElement.classList.add(`glass-${level()}`)
   if (!panel.dataset.light) { panel.dataset.light = '1'; followLight(panel) }
   if (!lake?.setGlass) return
   const ui = document.querySelector('#interface')
@@ -39,7 +49,8 @@ export function initGlass(lake) {
   blur.setAttribute('aria-hidden', 'true')
   panel.before(blur)
 
-  const BAND = 24, DEPTH = 10
+  const lv = level()
+  const { band: BAND, depth: DEPTH } = LEVELS[lv]
   let on = false, size = ''
   const sync = () => {
     on = desktop()

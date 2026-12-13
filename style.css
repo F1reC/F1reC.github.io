@@ -204,6 +204,25 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .interface.is-about-open .works-blur { opacity: 1; transform: none; }
 .interface.is-gentle .works-blur { transition-duration: 1.6s; }
 
+/* 明显版（html.glass-strong，见 glass.js 的 GLASS_LEVEL）：一整块有厚度、边缘圆润的玻璃 */
+/* 边：左上一道清楚的高光弧线，右下一道弱的；往里是一圈柔和的暗边，像玻璃边缘的厚度；中间不加任何反光 */
+.glass-strong .works-panel {
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.42), inset 1.5px 0 0 rgb(255 255 255 / 0.2),
+    inset 0 -1.5px 0 rgb(255 255 255 / 0.14), inset -1px 0 0 rgb(255 255 255 / 0.1),
+    inset 0 0 0 4px rgb(255 255 255 / 0.03), inset 0 0 22px -4px rgb(0 0 0 / 0.42),
+    inset 0 26px 30px -26px rgb(255 255 255 / 0.2),
+    0 2px 4px rgb(0 0 0 / 0.14), 0 28px 72px -12px rgb(0 0 0 / 0.5);
+}
+.glass-strong .works-panel::before { padding: 1.5px; background: linear-gradient(150deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.18) 22%, rgb(255 255 255 / 0.04) 50%, rgb(255 255 255 / 0.12) 78%, rgb(255 255 255 / 0.45)); }
+/* 有折射时：深色底大部分挪到下面的模糊层（四边一起淡出），面板本身只留一层薄底，
+   于是边缘那一圈是透亮、被折过的湖面，中间仍是原来的深度（两层叠起来约等于原来的 0.6–0.68），字的对比度不变 */
+.has-refraction.glass-strong .works-panel { background: linear-gradient(180deg, rgb(18 33 37 / 0.24), rgb(8 18 21 / 0.28)); }
+.has-refraction.glass-strong .works-blur {
+  background: linear-gradient(180deg, rgb(18 33 37 / 0.48), rgb(8 18 21 / 0.56));
+  --blur-mask: linear-gradient(to right, transparent 12px, #000 31px, #000 calc(100% - 31px), transparent calc(100% - 12px)), linear-gradient(to bottom, transparent 12px, #000 31px, #000 calc(100% - 31px), transparent calc(100% - 12px));
+}
+
 /* 字的层级：名字 30 → 问候 18 → 作品标题 20 → 作品名 17 → 描述 13 → 分组和平台 11–12；行高都是整数 */
 .works-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px var(--w-pad) 0; flex: none; }
 .works-head h2 { margin: 0; font-weight: 400; font-size: 30px; line-height: 36px; letter-spacing: 0.04em; }
