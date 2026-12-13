@@ -96,7 +96,6 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .time-button { transform: translateY(-100%); }
 .site-title { transform: translateY(-2px); }
 /* 名字后面的小标：点开是自我介绍和作品 */
-.works-count { margin-left: 0.45em; padding: 0 0.5em; border-radius: 99px; background: rgb(255 255 255 / 0.2); font: 500 11px/17px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; text-align: center; text-shadow: none; box-shadow: 0 0 8px rgb(7 17 19 / 0.18); }
 .time-numerals { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .time-meridiem { margin-left: 0.28em; }
 
@@ -125,6 +124,9 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .song-toggle:hover, .song-toggle:focus-visible, .about-intro a:hover, .about-intro a:focus-visible { background-image: linear-gradient(#fff, #fff); }
 
 .interface.is-about-open .works-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+/* 湖面上用光斑代替系统光标（.lake 是 cursor: none），面板会继承它：面板里空白处是普通箭头，作品、链接、按钮是手型 */
+.works-panel { cursor: default; }
+.works-panel a, .works-panel button, .site-title { cursor: pointer; }
 
 /* ---------------------------------------------------------------- 自我介绍和作品：一块水雾玻璃 */
 /* 打开作品时湖面整体暗下来一点，像云遮住了太阳：盛夏、雪天的亮天空上字也站得住 */
