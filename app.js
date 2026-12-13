@@ -297,22 +297,21 @@ function updateFavicon(min) {
   $('#site-favicon').href = c.toDataURL('image/png')
 }
 
-// ---------------------------------------------------------------- views (resting / about / works / time / waveform)
+// ---------------------------------------------------------------- views (resting / about / time / waveform)
 
 let view = 'resting'
-const VIEW_CLASS = { about: 'is-about-open', works: 'is-works-open', time: 'is-time-selected', waveform: 'is-waveform-open' }
-const VIEW_EL = { about: '#about-panel', works: '#works-panel', time: '#time-scrubber', waveform: '#track-waveform' }
-const VIEW_TRIGGER = { about: '#site-title', works: '#works-title', time: '#time-button', waveform: '#track-title' }
+// 自我介绍和作品在同一块面板里：点“韩熔”或在湖面上点三下，打开的都是它
+const VIEW_CLASS = { about: 'is-about-open', time: 'is-time-selected', waveform: 'is-waveform-open' }
+const VIEW_EL = { about: '#about-panel', time: '#time-scrubber', waveform: '#track-waveform' }
+const VIEW_TRIGGER = { about: '#site-title', time: '#time-button', waveform: '#track-title' }
 
-// 简介和作品面板放在整数像素上：网格居中在宽高差为奇数时会落在半像素，1 倍屏上字会发虚
+// 面板放在整数像素上：网格居中在宽高差为奇数时会落在半像素，1 倍屏上字会发虚
 function placePanels() {
-  for (const id of ['#about-panel', '#works-panel']) {
-    const el = $(id), layer = el.parentElement
-    if (id === '#works-panel' && innerWidth <= 700) { el.style.position = el.style.left = el.style.top = ''; continue } // 手机上是贴底的抽屉
-    el.style.position = 'absolute'
-    el.style.left = `${Math.round((layer.clientWidth - el.offsetWidth) / 2)}px`
-    el.style.top = `${Math.round((layer.clientHeight - el.offsetHeight) / 2)}px`
-  }
+  const el = $('#about-panel'), layer = el.parentElement
+  if (innerWidth <= 700) { el.style.position = el.style.left = el.style.top = ''; return } // 手机上是贴底的抽屉
+  el.style.position = 'absolute'
+  el.style.left = `${Math.round((layer.clientWidth - el.offsetWidth) / 2)}px`
+  el.style.top = `${Math.round((layer.clientHeight - el.offsetHeight) / 2)}px`
 }
 
 function setView(next) {
@@ -328,9 +327,8 @@ function setView(next) {
     el.inert = !on
     $(VIEW_TRIGGER[k]).setAttribute('aria-expanded', String(on))
   }
-  if (next === 'about' || next === 'works') placePanels()
+  if (next === 'about') placePanels()
   if (next === 'about') { introShown = true; $('#about-panel').focus({ preventScroll: true }) }
-  if (next === 'works') $('#works-panel').focus({ preventScroll: true })
   if (next === 'time') layoutTicks(minutesNow())
   if (next === 'waveform') drawWaveform(true)
   if (next === 'resting' && prev !== 'resting') $(VIEW_TRIGGER[prev]).focus({ preventScroll: true })
@@ -849,7 +847,7 @@ function updateCursorThrottled() {
 
 // 手机上作品是底部抽屉：列表滚到顶时往下拖，就能把它收起来
 function bindWorksSheet() {
-  const panel = $('#works-panel'), list = $('#works-list')
+  const panel = $('#about-panel'), list = $('#works-list')
   let drag = null
   panel.addEventListener('touchstart', (e) => {
     if (innerWidth > 700 || e.touches.length !== 1) return
@@ -882,15 +880,13 @@ async function boot() {
   menu.addEventListener('click', (e) => { if (e.target.closest('a') && e.target.id !== 'change-scene') closeMenu() })
   $('#time-button').addEventListener('click', () => setView('time'))
   $('#site-title').addEventListener('click', () => setView('about'))
-  $('#works-title').addEventListener('click', () => setView('works'))
   $('#works-close').addEventListener('click', () => setView('resting'))
   placePanels()
   addEventListener('resize', placePanels)
   document.fonts?.ready.then(placePanels)
   bindWorksSheet()
   document.addEventListener('pointerdown', (e) => {
-    if (view === 'about' && !introHeld() && !e.target.closest('.about-panel, .site-title')) setView('resting')
-    if (view === 'works' && !e.target.closest('.works-panel, .works-title')) setView('resting')
+    if (view === 'about' && !introHeld() && !e.target.closest('#about-panel, .site-title')) setView('resting')
     if (view === 'waveform' && !e.target.closest('.track-waveform, .track-title')) setView('resting')
   }, true)
   measureDial()

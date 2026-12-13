@@ -82,14 +82,9 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .interface { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity var(--fade) var(--fade-ease); }
 .lake.is-context-menu-open .interface { opacity: 0; }
 .control { pointer-events: auto; text-shadow: var(--halo); }
-.control, .about-panel, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
-/* 简介像从雾里浮出来：收起时微微模糊；自动弹出时浮现得更慢 */
-.about-panel { transition: opacity 0.7s ease, filter 0.7s ease; }
-@media (hover: hover) and (pointer: fine) { .interface:not(.is-about-open) .about-panel { filter: blur(5px); } }
-.interface.is-gentle .about-panel { transition-duration: 1.8s; }
-@media (prefers-reduced-motion: reduce) { .about-panel, .interface.is-gentle .about-panel { transition-duration: 0.3s; filter: none; } }
+.control, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
 
-.time-button, .site-title, .works-title {
+.time-button, .site-title {
   position: absolute;
   left: var(--safe-left);
   top: 50%;
@@ -100,10 +95,8 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 }
 .time-button { transform: translateY(-100%); }
 .site-title { transform: translateY(-2px); }
-/* 作品：排在名字下面，行距和上面两行一样 */
-.works-title { transform: translateY(calc(100% - 4px)); }
-/* 作品数量的小标 */
-.works-count { margin-left: 0.4em; min-width: 1.5em; padding: 0 0.42em; border-radius: 99px; background: rgb(255 255 255 / 0.2); font: 500 11px/17px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; text-align: center; text-shadow: none; box-shadow: 0 0 8px rgb(7 17 19 / 0.18); }
+/* 名字后面的小标：点开是自我介绍和作品 */
+.works-count { margin-left: 0.45em; padding: 0 0.5em; border-radius: 99px; background: rgb(255 255 255 / 0.2); font: 500 11px/17px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; text-align: center; text-shadow: none; box-shadow: 0 0 8px rgb(7 17 19 / 0.18); }
 .time-numerals { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .time-meridiem { margin-left: 0.28em; }
 
@@ -122,34 +115,21 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .interface.is-resting .track-title:not(.is-playing) { opacity: 0.6; }
 
 /* ---------------------------------------------------------------- overlays */
-.about-panel, .works-panel, .time-scrubber, .track-waveform { opacity: 0; pointer-events: none; }
+.works-panel, .time-scrubber, .track-waveform { opacity: 0; pointer-events: none; }
 .time-scrubber, .track-waveform { position: absolute; }
 
-/* 简介和作品不再用 translate(-50%, -50%) 居中：那样会落在半像素上，1 倍屏上字发虚。这里的网格只是没跑脚本时的兜底，app.js 的 placePanels 会把面板摆到整数像素上 */
+/* 面板不再用 translate(-50%, -50%) 居中：那样会落在半像素上，1 倍屏上字发虚。这里的网格只是没跑脚本时的兜底，app.js 的 placePanels 会把面板摆到整数像素上 */
 .panel-layer { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; pointer-events: none; }
-
-.about-panel {
-  width: min(22.5em, calc(100vw - 24px));
-  text-align: center;
-  line-height: 1.28;
-  text-wrap: pretty;
-  text-shadow: 0 0 0.25em rgb(7 17 19 / 0.22), 0 0 0.65em rgb(7 17 19 / 0.38), 0 0 1.2em rgb(7 17 19 / 0.22);
-}
-.about-panel p { margin: 0 0 1.28em; }
-.about-panel:lang(zh) { line-height: 1.7; }
-.about-panel:lang(zh) p { margin-bottom: 1em; }
-.about-panel p:last-child { margin: 0; }
-.about-name { font-style: italic; }
 /* 链接下划线用背景细线画：iOS / 微信里的 text-decoration 下划线会错位，飘到文字下面很远 */
-.about-panel a, .song-toggle { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.about-panel a:hover, .about-panel a:focus-visible, .song-toggle:hover, .song-toggle:focus-visible { background-image: linear-gradient(#fff, #fff); }
+.song-toggle, .about-intro a { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.song-toggle:hover, .song-toggle:focus-visible, .about-intro a:hover, .about-intro a:focus-visible { background-image: linear-gradient(#fff, #fff); }
 
-.interface.is-about-open .about-panel, .interface.is-works-open .works-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+.interface.is-about-open .works-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
 
-/* ---------------------------------------------------------------- 作品：一块水雾玻璃 */
+/* ---------------------------------------------------------------- 自我介绍和作品：一块水雾玻璃 */
 /* 打开作品时湖面整体暗下来一点，像云遮住了太阳：盛夏、雪天的亮天空上字也站得住 */
 .works-veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgb(6 14 16 / 0.46), rgb(6 14 16 / 0.26)); transition: opacity 0.5s ease; }
-.interface.is-works-open .works-veil { opacity: 1; }
+.interface.is-about-open .works-veil { opacity: 1; }
 
 .works-layer { padding: 24px; }
 .works-panel {
@@ -179,9 +159,11 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
   transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease), visibility 0s linear 0.45s;
   visibility: hidden;
 }
-.interface.is-works-open .works-panel { transform: none; visibility: visible; transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease), visibility 0s; }
+.interface.is-about-open .works-panel { transform: none; visibility: visible; transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease), visibility 0s; }
+/* 在湖面上点三下自己浮出来时，浮现得更慢一些 */
+.interface.is-gentle .works-panel, .interface.is-gentle .works-veil { transition-duration: 1.6s; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .works-panel { background: rgb(10 22 26 / 0.88); } }
-@media (prefers-reduced-motion: reduce) { .works-panel, .interface.is-works-open .works-panel { transform: none; transition-duration: 0.2s; } }
+@media (prefers-reduced-motion: reduce) { .works-panel, .interface.is-about-open .works-panel, .interface.is-gentle .works-panel { transform: none; transition-duration: 0.2s; } }
 
 .works-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 22px; padding: 18px 4px 12px; border-bottom: 1px solid var(--w-line); flex: none; }
 .works-head h2 { margin: 0; font-weight: 400; font-size: 22px; line-height: 26px; }
@@ -191,6 +173,11 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 
 /* 只有中间的列表滚动，标题和底部的社媒一直在：不再用上下淡出的遮罩，首尾两项不会被盖住 */
 .works-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 18px 6px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
+.about-intro { padding: 16px 8px 2px; font-size: 16px; line-height: 26px; color: var(--w-ink); text-wrap: pretty; }
+.about-intro p { margin: 0 0 10px; }
+.about-intro p:last-child { margin: 0; }
+.works-label { margin: 16px 8px 0; padding-top: 16px; border-top: 1px solid var(--w-line); font-weight: 400; font-size: 18px; line-height: 22px; }
+.works-label .works-sub { font-size: 13px; }
 .works-group h3 { margin: 0; padding: 14px 8px 5px; font: 500 11px/1 var(--w-sans); letter-spacing: 0.14em; color: var(--w-ink-3); }
 .works-group ul { list-style: none; margin: 0; padding: 0; }
 .work { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: center; padding: 7px 8px; border-radius: 12px; color: inherit; text-decoration: none; transition: background-color 0.2s ease; }
