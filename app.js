@@ -300,7 +300,7 @@ function updateFavicon(min) {
 // ---------------------------------------------------------------- views (resting / about / time / waveform)
 
 let view = 'resting'
-// 自我介绍和作品在同一块面板里：点“韩熔”或在湖面上点三下，打开的都是它
+// 自我介绍和作品在同一块面板里：点左上角的“作品”或在湖面上点三下，打开的都是它
 const VIEW_CLASS = { about: 'is-about-open', time: 'is-time-selected', waveform: 'is-waveform-open' }
 const VIEW_EL = { about: '#about-panel', time: '#time-scrubber', waveform: '#track-waveform' }
 const VIEW_TRIGGER = { about: '#site-title', time: '#time-button', waveform: '#track-title' }
