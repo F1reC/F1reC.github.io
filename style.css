@@ -169,6 +169,41 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .works-panel { background: rgb(10 22 26 / 0.9); } }
 @media (prefers-reduced-motion: reduce) { .works-panel, .interface.is-about-open .works-panel, .interface.is-gentle .works-panel { transform: none; transition-duration: 0.2s; } }
 
+/* ---------------------------------------------------------------- 液态玻璃：厚度、边缘高光、折射（glass.js + lake.js） */
+/* 厚度：顶边亮一线、底边暗一线，里面上下各一层很淡的光影；都画在面板底色上，字在它们上面 */
+.works-panel {
+  position: relative;
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.22),
+    inset 0 24px 32px -28px rgb(255 255 255 / 0.16), inset 0 -28px 36px -30px rgb(0 0 0 / 0.35),
+    0 2px 4px rgb(0 0 0 / 0.12), 0 24px 64px -12px rgb(0 0 0 / 0.45);
+}
+/* 一像素的玻璃边：左上亮、往下渐暗、右下再亮一点，像光从左上打过来 */
+.works-panel::before, .works-panel::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(165deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.1) 28%, rgb(255 255 255 / 0.03) 55%, rgb(255 255 255 / 0.16) 85%, rgb(255 255 255 / 0.3));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* 鼠标附近的玻璃边亮一点，跟着鼠标走；离开面板就灭 */
+.works-panel::after { padding: 1.5px; background: radial-gradient(180px circle at var(--lx, -999px) var(--ly, -999px), rgb(255 255 255 / 0.55), transparent 70%); }
+
+/* 桌面上有折射时：面板自己不再模糊背后，模糊交给它下面的 .works-blur。
+   .works-blur 四边淡出（8px 起、26px 满），面板边缘那一圈露出 lake.js 折射过的湖面，中间仍是原来的厚毛玻璃 */
+.works-blur { display: none; }
+.has-refraction .works-panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.has-refraction .works-blur {
+  display: block; position: absolute; border-radius: 22px; pointer-events: none;
+  -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+  --blur-mask: linear-gradient(to right, transparent 8px, #000 26px, #000 calc(100% - 26px), transparent calc(100% - 8px)), linear-gradient(to bottom, transparent 8px, #000 26px, #000 calc(100% - 26px), transparent calc(100% - 8px));
+  -webkit-mask: var(--blur-mask); -webkit-mask-composite: source-in;
+  mask: var(--blur-mask); mask-composite: intersect;
+  opacity: 0; transform: translateY(8px); transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease);
+}
+.interface.is-about-open .works-blur { opacity: 1; transform: none; }
+.interface.is-gentle .works-blur { transition-duration: 1.6s; }
+
 /* 字的层级：名字 30 → 问候 18 → 作品标题 20 → 作品名 17 → 描述 13 → 分组和平台 11–12；行高都是整数 */
 .works-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px var(--w-pad) 0; flex: none; }
 .works-head h2 { margin: 0; font-weight: 400; font-size: 30px; line-height: 36px; letter-spacing: 0.04em; }

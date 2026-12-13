@@ -1,4 +1,5 @@
 import { createLake } from './lake.js'
+import { initGlass } from './glass.js'
 import { YEAR_SECONDS, seasonAt, subseasonAt, SUBSEASONS, LINES, RETURN_LINE } from './seasons.js'
 
 // ---------------------------------------------------------------- content
@@ -900,12 +901,14 @@ async function boot() {
   loop()
   try {
     lake = await createLake($('#water'), scene)
+    initGlass(lake)
     lake.setYear(seasonAt(minutesNow() / 1440))
     window.__setTime = setCustom // debug: __setTime(phase * 1440) jumps to a point in the year from the console
     await lake.ready
     arrive()
   } catch (err) {
     console.error(err)
+    initGlass(null)
     arrive()
     staticFallback()
   }

@@ -615,6 +615,32 @@ void main(){
 
 // ---------------------------------------------------------------- GL helpers
 
+// Glass: while the works panel is open, the lake is drawn to a texture first and this pass copies it to the
+// screen, bending a thin ring along the panel's edge inward like the bevel of thick glass. Everything else,
+// including the panel's centre, is copied straight through; the DOM panel (text, thumbnails) sits on top untouched.
+const GLASS_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform vec2 uRes;
+uniform vec4 uRect;   // panel x, y, w, h in canvas pixels, y from the top
+uniform vec3 uShape;  // corner radius, ring width, max inward shift (canvas pixels)
+uniform float uAmount;
+out vec4 o;
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+void main() {
+  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 p = px - (uRect.xy + uRect.zw * .5), b = uRect.zw * .5;
+  float r = uShape.x, band = uShape.y;
+  float d = sdBox(p, b, r);
+  vec2 src = px;
+  if (d < 0. && d > -band) {
+    vec2 n = normalize(vec2(sdBox(p + vec2(1, 0), b, r) - sdBox(p - vec2(1, 0), b, r), sdBox(p + vec2(0, 1), b, r) - sdBox(p - vec2(0, 1), b, r)) + 1e-6);
+    float t = 1. + d / band;              // 1 at the very edge, 0 where the ring ends
+    src -= n * (t * t) * uShape.z * uAmount;
+  }
+  o = texture(uScene, vec2(src.x, uRes.y - src.y) / uRes);
+}`
+
 function compile(gl, fs, vs = VS) {
   const p = gl.createProgram()
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -823,7 +849,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   const V = VIEWS[view] || VIEWS.alt
   const bedRes = matchMedia('(pointer: coarse)').matches ? '-2k' : ''
 
-  const progs = { sky: compile(gl, SKY_FS), sim: compile(gl, SIM_FS), water: compile(gl, WATER_FS), part: compile(gl, PART_FS, PART_VS) }
+  const progs = { sky: compile(gl, SKY_FS), sim: compile(gl, SIM_FS), water: compile(gl, WATER_FS), part: compile(gl, PART_FS, PART_VS), glass: compile(gl, GLASS_FS) }
   const [bed, bedN, photos] = await Promise.all([
     // 4K pebbles (albedo + height in alpha, and normals); phones get 2K to save GPU memory
     loadTexture(gl, `assets/bed${bedRes}.webp`, true, aniso),
@@ -854,6 +880,23 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   const ripples = []
   let pr = 1
   const cam = { eye: [0, V.eye, 0], fwd: [0, 0, 1], up: [0, 1, 0], right: [1, 0, 0], tanH: 1, tanV: 1 }
+
+  // glass pass (see GLASS_FS): an 8-bit copy of the frame, made only while a caller asks for glass
+  let glassSource = null
+  let scene = null
+  function sceneTarget() {
+    if (scene && scene.w === canvas.width && scene.h === canvas.height) return scene
+    if (scene) { gl.deleteTexture(scene.tex); gl.deleteFramebuffer(scene.fb) }
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, canvas.width, canvas.height)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+    const fb = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    scene = { tex, fb, w: canvas.width, h: canvas.height }
+    return scene
+  }
 
   let dynScale = 1
   function resize() {
@@ -1081,9 +1124,11 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     }
     for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].t0 > 10) ripples.splice(i, 1)
 
+    const glass = glassSource?.()
+    const glassOn = !!glass && glass.amount > 0.001 && glass.w > 0
     const p = progs.water, u = U.water
     gl.useProgram(p)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, glassOn ? sceneTarget().fb : null)
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.uniform2f(u.uRes, canvas.width, canvas.height)
     gl.uniform2f(u.uTan, cam.tanH, cam.tanV)
@@ -1133,6 +1178,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.activeTexture(gl.TEXTURE0)
     drawWeather()
+    if (glassOn) drawGlass(glass)
 
     if (++frames === 2 && onFirstFrame) onFirstFrame()
   }
@@ -1163,6 +1209,21 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     gl.disable(gl.BLEND)
   }
 
+  function drawGlass(g) {
+    const u = U.glass, k = canvas.width / canvas.clientWidth
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.useProgram(progs.glass)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, scene.tex)
+    gl.uniform1i(u.uScene, 0)
+    gl.uniform2f(u.uRes, canvas.width, canvas.height)
+    gl.uniform4f(u.uRect, g.x * k, g.y * k, g.w * k, g.h * k)
+    gl.uniform3f(u.uShape, g.radius * k, g.band * k, g.depth * k)
+    gl.uniform1f(u.uAmount, g.amount)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+
   function start() { if (!raf) { last = now(); raf = requestAnimationFrame(frame) } }
   function stop() { cancelAnimationFrame(raf); raf = 0 }
   addEventListener('resize', resize)
@@ -1177,6 +1238,8 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     get lighting() { return L },
     get breeze() { return breezeNow },
     worldAt, project, tap, drag, press,
+    // fn() → { x, y, w, h, radius, band, depth, amount } in CSS pixels, or null: bends the lake along that box's edge
+    setGlass(fn) { glassSource = fn },
     get camera() { return cam },
   }
 }
