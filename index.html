@@ -41,6 +41,7 @@
       </nav>
 
       <div class="interface is-resting" id="interface" aria-label="湖面控制">
+        <div class="works-veil" aria-hidden="true"></div>
         <p class="verse" id="verse" aria-live="polite"></p>
         <button class="track-title control cursor-text" id="track-title" type="button" aria-controls="track-waveform" aria-expanded="false" aria-label="正在播放 Cloud Atlas End Title，查看波形">Cloud Atlas</button>
         <button class="time-button control cursor-text" id="time-button" type="button" aria-controls="time-scrubber" aria-expanded="false" aria-label="切换季节">
@@ -48,23 +49,55 @@
         </button>
 
         <button class="site-title control cursor-text" id="site-title" type="button" aria-controls="about-panel" aria-expanded="false" aria-label="关于韩熔">韩熔</button>
-        <button class="works-title control cursor-text" id="works-title" type="button" aria-controls="works-panel" aria-expanded="false" aria-label="韩熔的作品">作品</button>
+        <button class="works-title control cursor-text" id="works-title" type="button" aria-controls="works-panel" aria-expanded="false" aria-label="韩熔的作品，8 个">作品<span class="works-count" aria-hidden="true">8</span></button>
 
-        <div class="about-panel cursor-text" id="about-panel" role="dialog" aria-modal="true" aria-label="关于" aria-hidden="true" tabindex="-1">
-          <p>你好，我是韩熔，之前的梦想是拍电影。<br />现在在做好产品，交好朋友。</p>
-          <p>最近在做 <a href="https://www.soloop.io" target="_blank" rel="noreferrer">Soloop</a>，给独立创始人用的 AI 合伙人；之前在百度负责秒哒海外版 <a href="https://medo.dev" target="_blank" rel="noreferrer">MeDo</a> 的产品与商业化。</p>
-          <p><a href="mailto:1489472989@qq.com">1489472989@qq.com</a> · <a href="https://www.xiaohongshu.com/user/profile/6534e9b5000000000400a689" target="_blank" rel="noreferrer">小红书</a></p>
+        <div class="panel-layer about-layer">
+          <div class="about-panel cursor-text" id="about-panel" role="dialog" aria-modal="true" aria-label="关于" aria-hidden="true" tabindex="-1">
+            <p>你好，我是韩熔，之前的梦想是拍电影。<br />现在在做好产品，交好朋友。</p>
+            <p>最近在做 <a href="https://www.soloop.io" target="_blank" rel="noreferrer">Soloop</a>，给独立创始人用的 AI 合伙人；之前在百度负责秒哒海外版 <a href="https://medo.dev" target="_blank" rel="noreferrer">MeDo</a> 的产品与商业化。</p>
+            <p><a href="mailto:1489472989@qq.com">1489472989@qq.com</a> · <a href="https://www.xiaohongshu.com/user/profile/6534e9b5000000000400a689" target="_blank" rel="noreferrer">小红书</a></p>
+          </div>
         </div>
 
-        <div class="works-panel cursor-text" id="works-panel" role="dialog" aria-modal="true" aria-label="作品" aria-hidden="true" tabindex="-1" inert>
-          <p><a href="https://nextline-landing.vercel.app" target="_blank" rel="noreferrer">NextLine</a><br />开英文会时，提示你下一句说什么。</p>
-          <p><a href="https://ipod-gedan.vercel.app" target="_blank" rel="noreferrer">iPod 歌单</a><br />转着轮盘听歌单，喜欢就按一下红心。</p>
-          <p><a href="https://sicang-xiaodian.vercel.app" target="_blank" rel="noreferrer">私藏小店</a><br />只给自己看的好店，用照片收藏起来。</p>
-          <p><a href="https://piaojia.vercel.app" target="_blank" rel="noreferrer">Collection</a><br />拍一张票根，收进票夹，贴进收藏本。</p>
-          <p><a href="https://moodpalette-app.vercel.app" target="_blank" rel="noreferrer">心情调色板</a><br />晚上聊两句今天，变成一张有名字的色卡。</p>
-          <p><a href="https://glintchase.vercel.app" target="_blank" rel="noreferrer">逐光</a><br />骑上扫帚，在暮色散尽之前，把三枚金翎追回来。</p>
-          <p><a href="https://tape-shelf.vercel.app" target="_blank" rel="noreferrer">磁带柜</a><br />把磁带拖进卡座，卷轴转起来，音乐响起。</p>
-          <p><a href="https://long-night-precinct.vercel.app" target="_blank" rel="noreferrer">长夜分局</a><br />雨夜，停电的警察分局，想办法活着出去。</p>
+        <div class="panel-layer works-layer">
+          <div class="works-panel cursor-text" id="works-panel" role="dialog" aria-modal="true" aria-labelledby="works-heading" aria-hidden="true" tabindex="-1" inert>
+            <div class="works-grip" aria-hidden="true"></div>
+            <header class="works-head">
+              <h2 id="works-heading">作品<span class="works-sub">8 个，都能直接打开</span></h2>
+              <button class="works-close" id="works-close" type="button" aria-label="收起作品">收起 ✕</button>
+            </header>
+            <div class="works-list" id="works-list">
+            <section class="works-group" aria-label="正在做">
+              <h3>正在做</h3>
+              <ul>
+                <li><a class="work" href="https://nextline-landing.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/nextline.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">NextLine<span class="work-badge">可下载</span><span class="work-platform">Mac · Windows</span></span><span class="work-desc">开英文会时，提示你下一句说什么。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+              </ul>
+            </section>
+            <section class="works-group" aria-label="听">
+              <h3>听</h3>
+              <ul>
+                <li><a class="work" href="https://ipod-gedan.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/ipod.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">iPod 歌单<span class="work-platform">iPhone 网页</span></span><span class="work-desc">转着轮盘听歌单，喜欢就按一下红心。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+                <li><a class="work" href="https://tape-shelf.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/tape.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">磁带柜<span class="work-platform">网页</span></span><span class="work-desc">把磁带拖进卡座，卷轴转起来，音乐响起。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+              </ul>
+            </section>
+            <section class="works-group" aria-label="收藏">
+              <h3>收藏</h3>
+              <ul>
+                <li><a class="work" href="https://sicang-xiaodian.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/sicang.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">私藏小店<span class="work-platform">网页</span></span><span class="work-desc">只给自己看的好店，用照片收藏起来。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+                <li><a class="work" href="https://piaojia.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/collection.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">Collection<span class="work-platform">网页</span></span><span class="work-desc">拍一张票根，收进票夹，贴进收藏本。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+                <li><a class="work" href="https://moodpalette-app.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/mood.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">心情调色板<span class="work-platform">网页</span></span><span class="work-desc">晚上聊两句今天，变成一张有名字的色卡。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+              </ul>
+            </section>
+            <section class="works-group" aria-label="玩">
+              <h3>玩</h3>
+              <ul>
+                <li><a class="work" href="https://glintchase.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/glint.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">逐光<span class="work-platform">浏览器 3D 游戏</span></span><span class="work-desc">骑上扫帚，在暮色散尽之前，把三枚金翎追回来。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+                <li><a class="work" href="https://long-night-precinct.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/night.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">长夜分局<span class="work-platform">浏览器游戏</span></span><span class="work-desc">雨夜，停电的警察分局，想办法活着出去。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
+              </ul>
+            </section>
+            </div>
+            <footer class="works-social"><a href="https://www.xiaohongshu.com/user/profile/6534e9b5000000000400a689" target="_blank" rel="noreferrer">小红书 ↗</a><a href="mailto:1489472989@qq.com">邮件 ↗</a></footer>
+          </div>
         </div>
 
         <div class="track-waveform" id="track-waveform" role="dialog" aria-modal="true" aria-label="歌曲波形" aria-hidden="true" inert>

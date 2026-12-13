@@ -304,6 +304,17 @@ const VIEW_CLASS = { about: 'is-about-open', works: 'is-works-open', time: 'is-t
 const VIEW_EL = { about: '#about-panel', works: '#works-panel', time: '#time-scrubber', waveform: '#track-waveform' }
 const VIEW_TRIGGER = { about: '#site-title', works: '#works-title', time: '#time-button', waveform: '#track-title' }
 
+// 简介和作品面板放在整数像素上：网格居中在宽高差为奇数时会落在半像素，1 倍屏上字会发虚
+function placePanels() {
+  for (const id of ['#about-panel', '#works-panel']) {
+    const el = $(id), layer = el.parentElement
+    if (id === '#works-panel' && innerWidth <= 700) { el.style.position = el.style.left = el.style.top = ''; continue } // 手机上是贴底的抽屉
+    el.style.position = 'absolute'
+    el.style.left = `${Math.round((layer.clientWidth - el.offsetWidth) / 2)}px`
+    el.style.top = `${Math.round((layer.clientHeight - el.offsetHeight) / 2)}px`
+  }
+}
+
 function setView(next) {
   if (next === view) next = 'resting'
   const prev = view
@@ -317,6 +328,7 @@ function setView(next) {
     el.inert = !on
     $(VIEW_TRIGGER[k]).setAttribute('aria-expanded', String(on))
   }
+  if (next === 'about' || next === 'works') placePanels()
   if (next === 'about') { introShown = true; $('#about-panel').focus({ preventScroll: true }) }
   if (next === 'works') $('#works-panel').focus({ preventScroll: true })
   if (next === 'time') layoutTicks(minutesNow())
@@ -835,6 +847,33 @@ function updateCursorThrottled() {
   updateCursor(hover.x, hover.y)
 }
 
+// 手机上作品是底部抽屉：列表滚到顶时往下拖，就能把它收起来
+function bindWorksSheet() {
+  const panel = $('#works-panel'), list = $('#works-list')
+  let drag = null
+  panel.addEventListener('touchstart', (e) => {
+    if (innerWidth > 700 || e.touches.length !== 1) return
+    const inList = e.target.closest('#works-list')
+    if (inList && list.scrollTop > 0) return
+    drag = { y: e.touches[0].clientY, dy: 0 }
+  }, { passive: true })
+  panel.addEventListener('touchmove', (e) => {
+    if (!drag) return
+    drag.dy = Math.max(0, e.touches[0].clientY - drag.y)
+    if (drag.dy > 0) { panel.classList.add('is-dragging'); panel.style.transform = `translateY(${Math.round(drag.dy)}px)` }
+  }, { passive: true })
+  const end = () => {
+    if (!drag) return
+    const close = drag.dy > 80
+    drag = null
+    panel.classList.remove('is-dragging')
+    panel.style.transform = ''
+    if (close) setView('resting')
+  }
+  panel.addEventListener('touchend', end)
+  panel.addEventListener('touchcancel', end)
+}
+
 async function boot() {
   const forced = new URLSearchParams(location.search).get('view') // ?view=vast previews the horizon camera
   const scene = forced ? { view: forced, seed: 0 } : nextScene()
@@ -844,6 +883,11 @@ async function boot() {
   $('#time-button').addEventListener('click', () => setView('time'))
   $('#site-title').addEventListener('click', () => setView('about'))
   $('#works-title').addEventListener('click', () => setView('works'))
+  $('#works-close').addEventListener('click', () => setView('resting'))
+  placePanels()
+  addEventListener('resize', placePanels)
+  document.fonts?.ready.then(placePanels)
+  bindWorksSheet()
   document.addEventListener('pointerdown', (e) => {
     if (view === 'about' && !introHeld() && !e.target.closest('.about-panel, .site-title')) setView('resting')
     if (view === 'works' && !e.target.closest('.works-panel, .works-title')) setView('resting')
