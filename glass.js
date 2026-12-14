@@ -10,7 +10,7 @@
 
 // 两档：light（轻：边缘 24px、最多折 10px）和 strong（明显：边缘 48px、最多折 24px，边上有高光弧线和内侧暗边）。
 // 最后只留一档时改这里；地址后面加 ?glass=light / ?glass=strong 可以临时对比
-const GLASS_LEVEL = 'strong'
+const GLASS_LEVEL = 'light'
 const LEVELS = { light: { band: 24, depth: 10 }, strong: { band: 48, depth: 24 } }
 const level = () => {
   const q = new URLSearchParams(location.search).get('glass')
