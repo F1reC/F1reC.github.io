@@ -242,11 +242,20 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .works-group ul { list-style: none; margin: 0; padding: 0; }
 .works-main ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .works-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+/* 折叠组：标题行整行是按钮，右边「展开 ▾ / 收起 ▴」；内容用 hidden 收起 */
+.works-fold h3 { padding: 0; }
+.fold-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: -5px 0; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; transition: color 0.2s ease, background-color 0.2s ease; }
+.fold-hint { display: inline-flex; align-items: center; gap: 4px; letter-spacing: 0.04em; }
+.fold-arrow { display: inline-block; font-size: 10px; transition: transform 0.2s ease; }
+.fold-toggle[aria-expanded="true"] .fold-arrow { transform: rotate(180deg); }
+.fold-toggle:hover, .fold-toggle:focus-visible { color: var(--w-ink-2); background: rgb(255 255 255 / 0.06); }
+.fold-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); }
+.works-fold ul { margin-top: 4px; }
 
 .work { position: relative; display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: center; padding: 7px 8px; border-radius: 12px; color: inherit; text-decoration: none; transition: background-color 0.2s ease; }
 .work:focus-visible { background: rgb(255 255 255 / 0.06); }
 /* 手机上点一下不留悬停底色 */
-@media (hover: hover) { .work:hover { background: rgb(255 255 255 / 0.06); } .work:hover .work-go { opacity: 1; } }
+@media (hover: hover) { .work:not(.is-static):hover { background: rgb(255 255 255 / 0.06); } .work:hover .work-go { opacity: 1; } }
 /* 缩略图统一 16:10、8px 圆角，一圈细亮边代替边框 */
 .work-thumb { display: block; width: 72px; height: 45px; object-fit: cover; border-radius: 8px; background: rgb(255 255 255 / 0.06); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 6px rgb(0 0 0 / 0.22); }
 .work-text { min-width: 0; padding-right: 14px; }
@@ -269,9 +278,8 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 
 /* 窗口不够宽时作品回到一列 */
 @media (max-width: 900px) {
-  .works-main ul, .works-cols { display: flex; flex-direction: column; }
+  .works-main ul, .works-cols { display: flex; flex-direction: column; align-items: stretch; }
   .works-col { display: contents; }
-  .works-cols .o1 { order: 1; } .works-cols .o2 { order: 2; } .works-cols .o3 { order: 3; } .works-cols .o4 { order: 4; }
 }
 
 /* 手机：从湖面底部升起的抽屉 */
@@ -298,6 +306,7 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
   .work-text { padding-right: 0; }
   .work-desc { margin-top: 2px; }
   .work-go { display: none; }
+  .fold-toggle { margin: -10px 0; padding: 10px 8px; } /* 手指点的目标高一点 */
   .works-social { padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); }
   .works-panel.is-dragging { transition: none; }
 }

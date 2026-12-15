@@ -846,6 +846,29 @@ function updateCursorThrottled() {
   updateCursor(hover.x, hover.y)
 }
 
+// 作品面板里的两个折叠组：点标题行展开或收起。电脑上面板顶边不动，变高后放不下才往上挪，免得按钮从鼠标底下跑开
+function bindFolds() {
+  const panel = $('#about-panel')
+  for (const btn of document.querySelectorAll('.fold-toggle')) {
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') !== 'true'
+      btn.setAttribute('aria-expanded', String(open))
+      $('#' + btn.getAttribute('aria-controls')).hidden = !open
+      btn.querySelector('.fold-word').textContent = open ? '收起' : '展开'
+      if (open) requestAnimationFrame(() => { // 只滚列表自己，让刚展开的组整组露出来（放不下就让标题行顶到上边）
+        const list = $('#works-list'), ul = $('#' + btn.getAttribute('aria-controls'))
+        const lr = list.getBoundingClientRect(), hr = btn.getBoundingClientRect(), ur = ul.getBoundingClientRect()
+        const by = Math.min(ur.bottom - lr.bottom, hr.top - lr.top - 8)
+        if (by > 0) list.scrollTo({ top: list.scrollTop + Math.round(by), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      })
+      if (innerWidth <= 700 || panel.style.position !== 'absolute') return
+      const layer = panel.parentElement, pad = 24
+      const top = Math.min(parseFloat(panel.style.top) || 0, layer.clientHeight - pad - panel.offsetHeight)
+      panel.style.top = `${Math.max(pad, Math.round(top))}px`
+    })
+  }
+}
+
 // 手机上作品是底部抽屉：列表滚到顶时往下拖，就能把它收起来
 function bindWorksSheet() {
   const panel = $('#about-panel'), list = $('#works-list')
@@ -886,6 +909,7 @@ async function boot() {
   addEventListener('resize', placePanels)
   document.fonts?.ready.then(placePanels)
   bindWorksSheet()
+  bindFolds()
   document.addEventListener('pointerdown', (e) => {
     if (view === 'about' && !introHeld() && !e.target.closest('#about-panel, .site-title')) setView('resting')
     if (view === 'waveform' && !e.target.closest('.track-waveform, .track-title')) setView('resting')
