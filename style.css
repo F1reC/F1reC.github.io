@@ -240,8 +240,9 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 .works-sub { margin-left: 10px; font: 400 12px/16px var(--w-sans); color: var(--w-ink-3); }
 .works-group h3 { margin: 16px 0 4px; padding: 0 8px; font: 500 11px/14px var(--w-sans); letter-spacing: 0.16em; color: var(--w-ink-3); }
 .works-group ul { list-style: none; margin: 0; padding: 0; }
-.works-main ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
-.works-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+.works-main ul, .works-now ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+/* 四个折叠组两列两行：同一行的两个标题对齐，上面一组展开时下面一行整行往下让 */
+.works-folds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
 /* 折叠组：标题行整行是按钮，右边「展开 ▾ / 收起 ▴」；内容用 hidden 收起 */
 .works-fold h3 { padding: 0; }
 .fold-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: -5px 0; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; transition: color 0.2s ease, background-color 0.2s ease; }
@@ -278,8 +279,7 @@ button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; ou
 
 /* 窗口不够宽时作品回到一列 */
 @media (max-width: 900px) {
-  .works-main ul, .works-cols { display: flex; flex-direction: column; align-items: stretch; }
-  .works-col { display: contents; }
+  .works-main ul, .works-now ul, .works-folds { display: flex; flex-direction: column; align-items: stretch; }
 }
 
 /* 手机：从湖面底部升起的抽屉 */

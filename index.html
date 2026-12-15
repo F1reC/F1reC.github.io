@@ -70,34 +70,27 @@
                     <li><a class="work is-main" href="https://medo.dev" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/medo.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">MeDo<span class="work-badge">之前在百度负责</span><span class="work-platform">网页 · 手机应用</span></span><span class="work-desc">秒哒海外版：说出你要什么，就生成能用的网页和手机应用。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                   </ul>
                 </section>
-              <!-- 电脑上排成两列：左“正在做、听”，右“玩”；下面两个折叠组左右并排，默认收起。手机上 .works-col 摊平，按书写顺序排成一列 -->
-              <div class="works-cols">
-                <div class="works-col">
-                <section class="works-group" aria-label="正在做">
+                <section class="works-group works-now" aria-label="正在做">
                   <h3>正在做</h3>
                   <ul>
                     <li><a class="work" href="https://nextline-landing.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/nextline.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">NextLine<span class="work-badge">可下载</span><span class="work-platform">Mac · Windows</span></span><span class="work-desc">开英文会时，提示你下一句说什么。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                   </ul>
                 </section>
-                <section class="works-group" aria-label="听">
-                  <h3>听</h3>
-                  <ul>
+              <!-- 四个折叠组，默认收起。电脑上排成两列两行（听、玩 / 正在上架的 App、小红书小工具），手机上按书写顺序排成一列 -->
+              <div class="works-folds">
+                <section class="works-group works-fold" aria-label="听">
+                  <h3><button class="fold-toggle" type="button" aria-expanded="false" aria-controls="fold-listen"><span class="fold-title">听 · 1</span><span class="fold-hint" aria-hidden="true"><span class="fold-word">展开</span><span class="fold-arrow">▾</span></span></button></h3>
+                  <ul id="fold-listen" hidden>
                     <li><a class="work" href="https://tape-shelf.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/tape.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">磁带柜<span class="work-platform">网页</span></span><span class="work-desc">把磁带拖进卡座，卷轴转起来，音乐响起。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                   </ul>
                 </section>
-                </div>
-                <div class="works-col">
-                <section class="works-group" aria-label="玩">
-                  <h3>玩</h3>
-                  <ul>
+                <section class="works-group works-fold" aria-label="玩">
+                  <h3><button class="fold-toggle" type="button" aria-expanded="false" aria-controls="fold-play"><span class="fold-title">玩 · 2</span><span class="fold-hint" aria-hidden="true"><span class="fold-word">展开</span><span class="fold-arrow">▾</span></span></button></h3>
+                  <ul id="fold-play" hidden>
                     <li><a class="work" href="https://glintchase.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/glint.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">逐光<span class="work-platform">浏览器 3D 游戏</span></span><span class="work-desc">骑上扫帚，在暮色散尽之前，把三枚金翎追回来。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                     <li><a class="work" href="https://long-night-precinct.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/night.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">长夜分局<span class="work-platform">浏览器游戏</span></span><span class="work-desc">雨夜，停电的警察分局，想办法活着出去。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                   </ul>
                 </section>
-                </div>
-              </div>
-              <div class="works-cols works-folds">
-                <div class="works-col">
                 <section class="works-group works-fold" aria-label="正在上架的 App">
                   <h3><button class="fold-toggle" type="button" aria-expanded="false" aria-controls="fold-apps"><span class="fold-title">正在上架的 App · 4</span><span class="fold-hint" aria-hidden="true"><span class="fold-word">展开</span><span class="fold-arrow">▾</span></span></button></h3>
                   <ul id="fold-apps" hidden>
@@ -107,8 +100,6 @@
                     <li><a class="work" href="https://moodpalette-app.vercel.app" target="_blank" rel="noreferrer"><img class="work-thumb" src="assets/works/mood.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">心情调色板<span class="work-badge">正在上架中</span><span class="work-platform">iOS App</span></span><span class="work-desc">晚上聊两句今天，变成一张有名字的色卡。</span></span><span class="work-go" aria-hidden="true">↗</span></a></li>
                   </ul>
                 </section>
-                </div>
-                <div class="works-col">
                 <section class="works-group works-fold" aria-label="小红书小工具">
                   <h3><button class="fold-toggle" type="button" aria-expanded="false" aria-controls="fold-xhs"><span class="fold-title">小红书小工具 · 3</span><span class="fold-hint" aria-hidden="true"><span class="fold-word">展开</span><span class="fold-arrow">▾</span></span></button></h3>
                   <ul id="fold-xhs" hidden>
@@ -117,7 +108,6 @@
                     <li><div class="work is-static"><img class="work-thumb" src="assets/works/tape.webp" width="72" height="45" alt="" decoding="async" /><span class="work-text"><span class="work-name">磁带柜</span><span class="work-desc">小红书搜「磁带柜」</span></span></div></li>
                   </ul>
                 </section>
-                </div>
               </div>
             </div>
             <footer class="works-social"><a href="https://www.xiaohongshu.com/user/profile/6534e9b5000000000400a689" target="_blank" rel="noreferrer">小红书 ↗</a><a href="mailto:1489472989@qq.com">1489472989@qq.com ↗</a></footer>
