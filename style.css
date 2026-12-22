@@ -1,472 +1,118 @@
-:root {
-  --font-size: 18px;
-  --ink: #ffffffeb;
-  --gentle-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --fade: 0.28s;
-  --fade-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --dissolve: 1.2s;
-  --safe-left: max(22px, calc(env(safe-area-inset-left) + 8px));
-  --safe-right: max(22px, calc(env(safe-area-inset-right) + 8px));
-  --pair: 28px;
-  --gap: 12px;
-  --halo: 0 0 0.22em rgb(7 17 19 / 0.18), 0 0 0.6em rgb(7 17 19 / 0.3), 0 0 1.1em rgb(7 17 19 / 0.18);
+/* 一种字色，三档透明度：1、--dim、--low。两个字号：--L、--S，加一个手写签名。
+   线：左右边距 --m；底线 = 底边往上 --mb；产品名左边对物件左边。字只落在桌面和水面上，天空不放字。
+   整个取景（--bw --bh --bx --by）和 lake/lake.js 的桌前机位同一套算法，字和热区不等脚本就在位置上 */
+@font-face { font-family: Sans; src: url(assets/fonts/sans-latin.woff2) format("woff2"); font-display: swap; unicode-range: U+20-7E, U+2019 }
+@font-face { font-family: SansSC; src: url(assets/fonts/sans-sc.woff2) format("woff2"); font-display: swap }
+@font-face { font-family: Sign; src: url(data:font/woff2;base64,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) format("woff2") }
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100%; overflow: hidden; background: #0b1524; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+body {
+  --dim: .78; --low: .69;
+  --m: clamp(24px, 3.2vw, 64px); --mb: max(var(--m), env(safe-area-inset-bottom) + 10px);
+  --S: calc(clamp(15px, .4vw + 9.4px, 17px) * .94); --L: calc(var(--S) * 1.9); --sg: calc(clamp(58px, 3.4vw + 10px, 80px) * 1.35);
+  color: #f3eee4; font: 400 var(--S)/1.7 Sans, SansSC, "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: .02em; font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale
 }
-@media (max-width: 700px) {
-  :root { --font-size: 16px; --safe-left: max(16px, calc(env(safe-area-inset-left) + 8px)); --safe-right: max(16px, calc(env(safe-area-inset-right) + 8px)); }
+.phone body { --low: .74; --S: 14.5px; --L: calc(var(--S) * 1.7); --sg: 70.2px }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; letter-spacing: inherit }
+a { color: inherit; text-decoration: none }
+a, button { -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+b { font-weight: inherit }
+:focus { outline: none }
+.desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* ---------------------------------------------------------------- 画面 */
+#stage { position: fixed; inset: 0; overflow: hidden; container-type: size }
+#stage > * { --bw: max(100cqw, 177.7778cqh); --bh: calc(var(--bw) * .5625); --bx: calc((100cqw - var(--bw)) * .6); --by: calc((100cqh - var(--bh)) * .8) }
+.phone #stage > * { --bw: max(100cqw, 46.1538cqh); --bh: calc(var(--bw) * 2.166667); --by: calc((100cqh - var(--bh)) * .3) }
+#view { position: absolute; inset: 0; overflow: hidden; background-size: cover; background-position: 60% 80%; -webkit-user-select: none; user-select: none }
+.phone #view { background-position: 60% 30% }
+#view > * { opacity: 0; transition: opacity .35s } .seen #view > * { opacity: 1 }
+#rig { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none } .seen #rig { visibility: visible }
+.pull { position: absolute; transition: filter .92s ease-in-out }
+.flash, .veil, .dim { position: absolute; inset: 0; opacity: 0; pointer-events: none }
+.flash { background: radial-gradient(circle calc(var(--bw) * .416) at calc(var(--bx) + var(--bw) * .8364) calc(var(--by) + var(--bh) * .2484), #ffd9a08c, #ffb8662e 45%, transparent) }
+.phone .flash { background: radial-gradient(circle calc(var(--bw) * .474) at calc(var(--bx) + var(--bw) * .738) calc(var(--by) + var(--bh) * .3248), #ffd9a08c, #ffb8662e 45%, transparent) }
+.veil { background: #04070d; transition: opacity .35s; -webkit-mask: radial-gradient(var(--rx, 200px) var(--ry, 200px) at var(--lx, 50%) var(--ly, 50%), transparent 70%, #000 125%); mask: radial-gradient(var(--rx, 200px) var(--ry, 200px) at var(--lx, 50%) var(--ly, 50%), transparent 70%, #000 125%) }
+.lit .veil { opacity: .34 }
+.dim { background: #060a12; transition: opacity .9s } [data-space=story] .dim { opacity: .84 } [data-space=toys] .dim { opacity: .88 }
+
+/* ---------------------------------------------------------------- 四个空间 */
+.space { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s }
+[data-space=desk] #desk, [data-space=lake] #lake, [data-space=toys] #toys, [data-space=story] #story { opacity: 1; visibility: visible; transition: opacity .6s .25s }
+[data-space=lake].flying #lake, [data-space=desk].flying #desk { transition-delay: .75s } /* 镜头快到了字再出来 */
+#desk::before { content: ""; position: absolute; inset: calc(var(--by) + var(--bh) * .66) 0 0; background: linear-gradient(#0b080600, #0b080640 38%, #0b080659); pointer-events: none } /* 桌子前沿暗一点，灯照着的地方字也清楚 */
+.phone #desk::before { display: none }
+#lake { pointer-events: none } #lake :is(a, button) { pointer-events: auto }
+
+/* 点得到的字：平时退后，指到就亮，出一根细线 */
+.big { font-size: var(--L); line-height: 1.25; white-space: nowrap }
+.go, .toy b { opacity: var(--dim) } .year .big { opacity: var(--low); font-size: var(--S); line-height: 1.7 }
+.go, .big, .toy b, .open { text-decoration: underline 1px transparent; text-underline-offset: .36em; transition: opacity .2s, text-decoration-color .2s }
+.go:focus-visible, .go[aria-pressed=true], .toy.on b, .toy:focus-visible b, .year .big:focus-visible, .year [aria-pressed=true] { opacity: 1 }
+.go[aria-pressed=true], .go:focus-visible, .big.on, .big:focus-visible, .toy.on b, .toy:focus-visible b, .open { text-decoration-color: currentColor }
+@media (hover: hover) { .go:hover, .year .big:hover { opacity: 1 } .go:not(.music):hover, .big:hover { text-decoration-color: currentColor } }
+.music[aria-pressed=false]:focus-visible { text-decoration-style: dotted } /* 实线只表示正在放 */
+.go, .big, .open { position: relative } .open { white-space: nowrap } .open::after { content: ""; position: absolute; inset: -14px }
+.phone :is(.go, .big)::after { content: ""; position: absolute; inset: 50% 50% auto auto; width: max(44px, 100%); height: 44px; transform: translate(50%, -50%) }
+
+.name { position: absolute; right: var(--m); bottom: var(--mb); margin-right: .1em; font: 400 var(--sg)/.9 Sign, Sans, SansSC, cursive; letter-spacing: -.16em; white-space: nowrap }
+.prod a { position: absolute; top: calc(var(--by) + var(--bh) * .80097 + var(--S) * .5); left: calc(var(--bx) + var(--bw) * var(--x)) }
+.prod a:nth-child(1) { --x: .3385 } .prod a:nth-child(2) { --x: .594 } .prod a:nth-child(3) { --x: .6985 }
+.say { position: absolute; left: var(--m); bottom: calc(var(--mb) + var(--S) * 2.5) }
+.doors { position: absolute; left: var(--m); bottom: var(--mb); display: flex; gap: 1.7em }
+.year { position: absolute; right: var(--m); bottom: var(--mb); display: flex; gap: 1.5em }
+
+.hits > * { position: absolute; left: calc(var(--bx) + var(--bw) * var(--x)); top: calc(var(--by) + var(--bh) * var(--y)); width: calc(var(--bw) * var(--w)); height: calc(var(--bh) * var(--h)) }
+.hits .view { inset: 0 0 auto; width: 100%; height: calc(var(--by) + var(--bh) * .483) }
+.flying .hits > :not(.view) { pointer-events: none }
+.hits [data-lit=soloop] { --x: .3342; --y: .29563; --w: .25357; --h: .40765 }
+.hits [data-lit=medo] { --x: .59143; --y: .37683; --w: .08538; --h: .28414 }
+.hits [data-lit=nextline] { --x: .69662; --y: .55578; --w: .18347; --h: .24519 }
+.hits [data-lit=lamp] { --x: .75645; --y: .10048; --w: .15994; --h: .46223 }
+.hits .cord { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+.held, .held * { cursor: grabbing !important }
+
+.row { position: absolute; inset: 0 0 calc(var(--mb) + var(--S) * 5); display: flex; align-items: flex-end; gap: clamp(40px, 5.6vw, 110px); overflow: auto hidden; padding: 0 var(--m) 10vh; scrollbar-width: none } .row::-webkit-scrollbar { display: none }
+.toy { position: relative; flex: none; min-width: 46px } .toy b { display: block; margin-top: 1.3em }
+.obj { --u: clamp(230px, 38vh, 400px); display: block; transition: opacity .3s } .has .toy:not(.on) .obj { opacity: .5 }
+.obj img { display: block; width: calc(var(--w) * var(--u) * 1.3333); height: calc(var(--h) * var(--u)) }
+.text { position: absolute; left: var(--m); bottom: calc(var(--mb) + var(--S) * 4.4); width: min(31em, calc(100% - var(--m) * 2)); line-height: 2 } .text p + p { margin-top: 1.1em }
+
+/* ---------------------------------------------------------------- 手机 */
+.phone .prod a { top: calc(var(--by) + var(--bh) * .55731 + 22px) } .phone .prod a:nth-child(1) { --x: .1 } .phone .prod a:nth-child(2) { --x: .43 } .phone .prod a:nth-child(3) { --x: .655 }
+.phone #desk .say { bottom: auto; top: calc(var(--by) + var(--bh) * .55731 + 90px); right: var(--m) }
+.phone #desk .say > span { display: block } .phone.lit #desk .say > span { display: inline }
+.phone .name { bottom: calc(var(--mb) + 74px) }
+.phone #desk .doors { right: var(--m); justify-content: space-between; gap: 0 }
+.phone .year { gap: 0; margin-right: -14px } .phone .year button { width: 44px }
+.phone :is(#lake, #toys) .say { bottom: calc(var(--mb) + 48px); right: var(--m) }
+.phone .row { gap: 44px; padding-bottom: 16vh }
+.phone .hits .view { height: calc(var(--by) + var(--bh) * .369) }
+.phone .hits [data-lit=soloop] { --x: .12764; --y: .32607; --w: .35055; --h: .15972 }
+.phone .hits [data-lit=medo] { --x: .48531; --y: .38408; --w: .14486; --h: .11956 }
+.phone .hits [data-lit=nextline] { --x: .65145; --y: .45836; --w: .21709; --h: .09895 }
+.phone .hits [data-lit=lamp] { --x: .64687; --y: .28158; --w: .18224; --h: .13498 }
+
+/* 手机横过来：矮，字小一号，左下角那句让开产品名 */
+@media (max-height: 520px) and (min-aspect-ratio: 4/5) {
+  body { --S: 13px; --L: 19px; --sg: 50px; --m: 24px }
+  #desk .say { max-width: calc(var(--bx) + var(--bw) * .3385 - var(--m) - 12px); line-height: 1.5 }
+  .doors { gap: 1.1em }
+  .go::after { content: ""; position: absolute; inset: -11px -5px }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root { --fade: 0.112s; }
-}
+@media (max-height: 520px) and (max-width: 740px) and (min-aspect-ratio: 4/5) { body { --S: 12px } .doors { gap: .65em } }
 
-* { box-sizing: border-box; }
-html, body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: #000;
-  color: var(--ink);
-  font-family: "Newsreader", Georgia, "Noto Serif SC", "Songti SC", "STSong", serif;
-  font-weight: 350;
-  font-size: var(--font-size);
-  font-optical-sizing: auto;
-  font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-body { position: fixed; inset: 0; }
-button, a, output, input { font: inherit; color: inherit; }
-button { border: 0; padding: 0; margin: 0; background: none; cursor: pointer; outline: none; }
-:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; transition-delay: 0s !important } }
 
-/* ---------------------------------------------------------------- loader */
-#traveling { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
-#traveling-word { position: absolute; left: 50%; top: calc(50% - 28px); transform: translateX(-50%); height: 28px; line-height: 28px; font-style: italic; }
-#traveling-dots { position: absolute; left: 100%; top: 0; white-space: nowrap; }
-#traveling-dots::after { content: ""; animation: traveling-dots 2s steps(1, end) infinite; }
-@keyframes traveling-dots { 0%, 100% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "…"; } }
-@media (prefers-reduced-motion: reduce) { #traveling-dots::after { animation: none; content: "…"; } }
-.water-ready #traveling, .webgl-unavailable #traveling { visibility: hidden; }
-
-/* ---------------------------------------------------------------- lake */
-.lake { position: fixed; inset: 0; overflow: hidden; touch-action: none; overscroll-behavior: none; }
-@media (pointer: fine) { .lake { cursor: none; } .lake.is-near-text, .lake.is-context-menu-open { cursor: default; } }
-#water, #fallback-water { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity var(--dissolve) ease-out; }
-#fallback-water { display: none; }
-.water-ready #water { opacity: 1; }
-.webgl-unavailable #water { display: none; }
-.webgl-unavailable #fallback-water { display: block; opacity: 1; }
-.is-arriving .lake > :not(canvas) { opacity: 0 !important; visibility: hidden !important; }
-.arrival-revealing .interface { transition: opacity var(--dissolve) ease-out !important; }
-
-/* ---------------------------------------------------------------- cursor: a patch of light lying on the water */
-.cursor-ring { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 8; pointer-events: none; opacity: 0; mix-blend-mode: screen; transition: opacity 0.5s ease; }
-.cursor-ring.is-visible, .cursor-ring.is-pressed { opacity: 1; }
-.cursor-ring svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
-.cursor-ring path {
-  fill: url(#ring-glow);
-  stroke: none;
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(1.5);
-  transition: transform 0.18s var(--gentle-ease);
-}
-.cursor-ring.is-pressed path { transform: scale(1.2); }
-.cursor-ring.is-tap-pulsing path { animation: ring-tap 0.3s var(--gentle-ease); }
-@keyframes ring-tap { 0% { transform: scale(1.2); } 100% { transform: scale(1.5); } }
-.lake.is-context-menu-open .cursor-ring { opacity: 0 !important; }
-
-/* ---------------------------------------------------------------- interface */
-.interface { position: absolute; inset: 0; z-index: 4; pointer-events: none; transition: opacity var(--fade) var(--fade-ease); }
-.lake.is-context-menu-open .interface { opacity: 0; }
-.control { pointer-events: auto; text-shadow: var(--halo); }
-.control, .time-scrubber, .track-waveform { transition: opacity var(--fade) var(--fade-ease); }
-
-.time-button, .site-title {
-  position: absolute;
-  left: var(--safe-left);
-  top: 50%;
-  height: var(--pair);
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-}
-.time-button { transform: translateY(-100%); }
-.site-title { transform: translateY(-2px); }
-/* 名字后面的小标：点开是自我介绍和作品 */
-.time-numerals { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
-.time-meridiem { margin-left: 0.28em; }
-
-/* 歌名：在季节上方，点开看歌曲和电影的介绍；没在播放时淡一些 */
-.track-title {
-  position: absolute;
-  left: var(--safe-left);
-  top: 50%;
-  height: var(--pair);
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  font-style: italic;
-  transform: translateY(calc(-200% - 4px));
-}
-.interface.is-resting .track-title:not(.is-playing) { opacity: 0.6; }
-
-/* ---------------------------------------------------------------- overlays */
-.works-panel, .time-scrubber, .track-waveform { opacity: 0; pointer-events: none; }
-.time-scrubber, .track-waveform { position: absolute; }
-
-/* 面板不再用 translate(-50%, -50%) 居中：那样会落在半像素上，1 倍屏上字发虚。这里的网格只是没跑脚本时的兜底，app.js 的 placePanels 会把面板摆到整数像素上 */
-.panel-layer { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; pointer-events: none; }
-/* 链接下划线用背景细线画：iOS / 微信里的 text-decoration 下划线会错位，飘到文字下面很远 */
-.song-toggle, .about-intro a { color: inherit; text-decoration: none; cursor: pointer; padding-bottom: 0.14em; background: linear-gradient(#ffffff70, #ffffff70) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.song-toggle:hover, .song-toggle:focus-visible, .about-intro a:hover, .about-intro a:focus-visible { background-image: linear-gradient(#fff, #fff); }
-
-.interface.is-about-open .works-panel { opacity: 1; pointer-events: auto; user-select: text; -webkit-user-select: text; }
-/* 湖面上用光斑代替系统光标（.lake 是 cursor: none），面板会继承它：面板里空白处是普通箭头，作品、链接、按钮是手型 */
-.works-panel { cursor: default; }
-.works-panel a, .works-panel button, .site-title { cursor: pointer; }
-
-/* ---------------------------------------------------------------- 自我介绍和作品：一块水雾玻璃 */
-/* 打开作品时湖面整体暗下来一点，像云遮住了太阳：盛夏、雪天的亮天空上字也站得住 */
-.works-veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgb(6 14 16 / 0.46), rgb(6 14 16 / 0.26)); transition: opacity 0.5s ease; }
-.interface.is-about-open .works-veil { opacity: 1; }
-
-.works-layer { padding: 24px; }
-.works-panel {
-  --w-ink: #f5f7f3;
-  --w-ink-2: rgb(245 247 243 / 0.74);
-  --w-ink-3: rgb(245 247 243 / 0.5);
-  --w-line: rgb(255 255 255 / 0.1);
-  --w-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
-  --w-pad: 32px;
-  display: flex;
-  flex-direction: column;
-  width: 904px;
-  max-width: 100%;
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
-  border-radius: 22px;
-  /* 上面略亮、下面略深的水雾玻璃；顶边一道细高光，外面两层柔和的投影，不加任何光晕 */
-  background: linear-gradient(180deg, rgb(18 33 37 / 0.6), rgb(8 18 21 / 0.68));
-  -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  backdrop-filter: blur(22px) saturate(1.2);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 2px 4px rgb(0 0 0 / 0.12), 0 24px 64px -12px rgb(0 0 0 / 0.45);
-  color: var(--w-ink);
-  font-weight: 400;
-  text-shadow: none;
-  outline: none;
-  /* 淡入只动透明度和整数像素的位移，不用模糊：模糊过渡时整块字都是糊的 */
-  transform: translateY(8px);
-  transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease), visibility 0s linear 0.45s;
-  visibility: hidden;
-}
-.interface.is-about-open .works-panel { transform: none; visibility: visible; transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease), visibility 0s; }
-/* 在湖面上点三下自己浮出来时，浮现得更慢一些 */
-.interface.is-gentle .works-panel, .interface.is-gentle .works-veil { transition-duration: 1.6s; }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .works-panel { background: rgb(10 22 26 / 0.9); } }
-@media (prefers-reduced-motion: reduce) { .works-panel, .interface.is-about-open .works-panel, .interface.is-gentle .works-panel { transform: none; transition-duration: 0.2s; } }
-
-/* ---------------------------------------------------------------- 液态玻璃：厚度、边缘高光、折射（glass.js + lake.js） */
-/* 厚度：顶边亮一线、底边暗一线，里面上下各一层很淡的光影；都画在面板底色上，字在它们上面 */
-.works-panel {
-  position: relative;
-  border-color: transparent;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.22),
-    inset 0 24px 32px -28px rgb(255 255 255 / 0.16), inset 0 -28px 36px -30px rgb(0 0 0 / 0.35),
-    0 2px 4px rgb(0 0 0 / 0.12), 0 24px 64px -12px rgb(0 0 0 / 0.45);
-}
-/* 一像素的玻璃边：左上亮、往下渐暗、右下再亮一点，像光从左上打过来 */
-.works-panel::before, .works-panel::after {
-  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(165deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.1) 28%, rgb(255 255 255 / 0.03) 55%, rgb(255 255 255 / 0.16) 85%, rgb(255 255 255 / 0.3));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-/* 鼠标附近的玻璃边亮一点，跟着鼠标走；离开面板就灭 */
-.works-panel::after { padding: 1.5px; background: radial-gradient(180px circle at var(--lx, -999px) var(--ly, -999px), rgb(255 255 255 / 0.55), transparent 70%); }
-
-/* 桌面上有折射时：面板自己不再模糊背后，模糊交给它下面的 .works-blur。
-   .works-blur 四边淡出（8px 起、26px 满），面板边缘那一圈露出 lake.js 折射过的湖面，中间仍是原来的厚毛玻璃 */
-.works-blur { display: none; }
-.has-refraction .works-panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.has-refraction .works-blur {
-  display: block; position: absolute; border-radius: 22px; pointer-events: none;
-  -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
-  --blur-mask: linear-gradient(to right, transparent 8px, #000 26px, #000 calc(100% - 26px), transparent calc(100% - 8px)), linear-gradient(to bottom, transparent 8px, #000 26px, #000 calc(100% - 26px), transparent calc(100% - 8px));
-  -webkit-mask: var(--blur-mask); -webkit-mask-composite: source-in;
-  mask: var(--blur-mask); mask-composite: intersect;
-  opacity: 0; transform: translateY(8px); transition: opacity 0.45s ease, transform 0.45s var(--gentle-ease);
-}
-.interface.is-about-open .works-blur { opacity: 1; transform: none; }
-.interface.is-gentle .works-blur { transition-duration: 1.6s; }
-
-/* 明显版（html.glass-strong，见 glass.js 的 GLASS_LEVEL）：一整块有厚度、边缘圆润的玻璃 */
-/* 边：左上一道清楚的高光弧线，右下一道弱的；往里是一圈柔和的暗边，像玻璃边缘的厚度；中间不加任何反光 */
-.glass-strong .works-panel {
-  box-shadow:
-    inset 0 1.5px 0 rgb(255 255 255 / 0.42), inset 1.5px 0 0 rgb(255 255 255 / 0.2),
-    inset 0 -1.5px 0 rgb(255 255 255 / 0.14), inset -1px 0 0 rgb(255 255 255 / 0.1),
-    inset 0 0 0 4px rgb(255 255 255 / 0.03), inset 0 0 22px -4px rgb(0 0 0 / 0.42),
-    inset 0 26px 30px -26px rgb(255 255 255 / 0.2),
-    0 2px 4px rgb(0 0 0 / 0.14), 0 28px 72px -12px rgb(0 0 0 / 0.5);
-}
-.glass-strong .works-panel::before { padding: 1.5px; background: linear-gradient(150deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.18) 22%, rgb(255 255 255 / 0.04) 50%, rgb(255 255 255 / 0.12) 78%, rgb(255 255 255 / 0.45)); }
-/* 有折射时：深色底大部分挪到下面的模糊层（四边一起淡出），面板本身只留一层薄底，
-   于是边缘那一圈是透亮、被折过的湖面，中间仍是原来的深度（两层叠起来约等于原来的 0.6–0.68），字的对比度不变 */
-.has-refraction.glass-strong .works-panel { background: linear-gradient(180deg, rgb(18 33 37 / 0.24), rgb(8 18 21 / 0.28)); }
-.has-refraction.glass-strong .works-blur {
-  background: linear-gradient(180deg, rgb(18 33 37 / 0.48), rgb(8 18 21 / 0.56));
-  --blur-mask: linear-gradient(to right, transparent 12px, #000 31px, #000 calc(100% - 31px), transparent calc(100% - 12px)), linear-gradient(to bottom, transparent 12px, #000 31px, #000 calc(100% - 31px), transparent calc(100% - 12px));
-}
-
-/* 字的层级：名字 30 → 问候 18 → 作品标题 20 → 作品名 17 → 描述 13 → 分组和平台 11–12；行高都是整数 */
-.works-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px var(--w-pad) 0; flex: none; }
-.works-head h2 { margin: 0; font-weight: 400; font-size: 30px; line-height: 36px; letter-spacing: 0.04em; }
-.works-close { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 12px; border-radius: 99px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); font: 500 12px/16px var(--w-sans); color: var(--w-ink-2); transition: color 0.2s ease, background-color 0.2s ease; }
-.works-close span { font-size: 10px; }
-.works-close:hover, .works-close:focus-visible { color: var(--w-ink); background: rgb(255 255 255 / 0.12); }
-
-/* 只有中间的列表滚动，名字和底部的社媒一直在 */
-.works-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 calc(var(--w-pad) - 8px) 10px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
-.about-intro { padding: 12px 8px 0; max-width: 680px; color: var(--w-ink); text-wrap: pretty; }
-.about-intro p { margin: 0; font: 400 14px/22px var(--w-sans); color: var(--w-ink-2); }
-.about-intro .about-hello { margin-bottom: 10px; font: 400 18px/30px "Newsreader", Georgia, "Noto Serif SC", "Songti SC", "STSong", serif; color: var(--w-ink); }
-.about-intro a { color: var(--w-ink); }
-.works-label { display: flex; align-items: baseline; margin: 22px 8px 0; padding-top: 20px; border-top: 1px solid var(--w-line); font-weight: 400; font-size: 20px; line-height: 26px; }
-.works-sub { margin-left: 10px; font: 400 12px/16px var(--w-sans); color: var(--w-ink-3); }
-.works-group h3 { margin: 16px 0 4px; padding: 0 8px; font: 500 11px/14px var(--w-sans); letter-spacing: 0.16em; color: var(--w-ink-3); }
-.works-group ul { list-style: none; margin: 0; padding: 0; }
-.works-main ul, .works-now ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
-/* 四个折叠组两列两行：同一行的两个标题对齐，上面一组展开时下面一行整行往下让 */
-.works-folds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
-/* 折叠组：标题行整行是按钮，右边「展开 ▾ / 收起 ▴」；内容用 hidden 收起 */
-.works-fold h3 { padding: 0; }
-.fold-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: -5px 0; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; transition: color 0.2s ease, background-color 0.2s ease; }
-.fold-hint { display: inline-flex; align-items: center; gap: 4px; letter-spacing: 0.04em; }
-.fold-arrow { display: inline-block; font-size: 10px; transition: transform 0.2s ease; }
-.fold-toggle[aria-expanded="true"] .fold-arrow { transform: rotate(180deg); }
-.fold-toggle:hover, .fold-toggle:focus-visible { color: var(--w-ink-2); background: rgb(255 255 255 / 0.06); }
-.fold-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); }
-.works-fold ul { margin-top: 4px; }
-
-.work { position: relative; display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: center; padding: 7px 8px; border-radius: 12px; color: inherit; text-decoration: none; transition: background-color 0.2s ease; }
-.work:focus-visible { background: rgb(255 255 255 / 0.06); }
-/* 手机上点一下不留悬停底色 */
-@media (hover: hover) { .work:not(.is-static):hover { background: rgb(255 255 255 / 0.06); } .work:hover .work-go { opacity: 1; } }
-/* 缩略图统一 16:10、8px 圆角，一圈细亮边代替边框 */
-.work-thumb { display: block; width: 72px; height: 45px; object-fit: cover; border-radius: 8px; background: rgb(255 255 255 / 0.06); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 6px rgb(0 0 0 / 0.22); }
-.work-text { min-width: 0; padding-right: 14px; }
-/* 名字、徽标、平台排成一行 flex：行内的小字和徽标不会把行高撑成半像素 */
-.work-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 17px; line-height: 22px; }
-.work-badge { display: block; padding: 0 7px; border-radius: 99px; background: rgb(232 220 176 / 0.14); box-shadow: inset 0 0 0 1px rgb(232 220 176 / 0.32); color: #eee2b8; font: 500 11px/18px var(--w-sans); white-space: nowrap; }
-.work-platform { font: 400 12px/16px var(--w-sans); color: var(--w-ink-3); white-space: nowrap; }
-/* 描述上方留 3px：字块高 45，和 45 高的缩略图居中对齐时落在整数像素上（手机上是 2px 配 40 高的图） */
-.work-desc { display: block; margin-top: 3px; font: 400 13px/20px var(--w-sans); color: var(--w-ink-2); }
-.work-go { position: absolute; top: 9px; right: 10px; font: 400 13px/16px var(--w-sans); color: var(--w-ink-3); opacity: 0; transition: opacity 0.2s ease; }
-.work:focus-visible .work-go { opacity: 1; }
-/* 主业两行稍大一点：缩略图 88×55、名字 19px，格式和其他作品一样 */
-.work.is-main { grid-template-columns: 88px 1fr; gap: 16px; }
-.is-main .work-thumb { width: 88px; height: 55px; }
-.is-main .work-name { font-size: 19px; line-height: 24px; }
-
-.works-social { display: flex; flex-wrap: wrap; gap: 8px 24px; flex: none; margin: 0 var(--w-pad); padding: 14px 0 18px; border-top: 1px solid var(--w-line); font: 400 13px/18px var(--w-sans); }
-.works-social a { color: var(--w-ink-2); text-decoration: none; transition: color 0.2s ease; }
-.works-social a:hover, .works-social a:focus-visible { color: var(--w-ink); }
-
-/* 窗口不够宽时作品回到一列 */
-@media (max-width: 900px) {
-  .works-main ul, .works-now ul, .works-folds { display: flex; flex-direction: column; align-items: stretch; }
-}
-
-/* 手机：从湖面底部升起的抽屉 */
-.works-grip { display: none; }
-@media (max-width: 700px) {
-  .works-layer { place-items: end stretch; padding: 0; }
-  .works-panel {
-    --w-pad: 20px;
-    width: 100%;
-    /* 用整数像素算高度：抽屉贴底，高度是小数时整块字会落在半像素上 */
-    max-height: calc(100vh - 96px);
-    max-height: calc(100dvh - 96px);
-    border-radius: 22px 22px 0 0;
-    border-bottom: 0;
-    transform: translateY(40px);
-  }
-  .works-grip { display: block; flex: none; width: 36px; height: 4px; margin: 10px auto 0; border-radius: 2px; background: rgb(255 255 255 / 0.3); }
-  .works-head { padding-top: 12px; }
-  .works-head h2 { font-size: 26px; line-height: 32px; }
-  .about-intro .about-hello { font-size: 17px; line-height: 28px; }
-  .work, .work.is-main { grid-template-columns: 64px 1fr; gap: 12px; }
-  .work-thumb, .is-main .work-thumb { width: 64px; height: 40px; }
-  .is-main .work-name { font-size: 18px; }
-  .work-text { padding-right: 0; }
-  .work-desc { margin-top: 2px; }
-  .work-go { display: none; }
-  .fold-toggle { margin: -10px 0; padding: 10px 8px; } /* 手指点的目标高一点 */
-  .works-social { padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); }
-  .works-panel.is-dragging { transition: none; }
-}
-
-/* 波形面板（沿用原版）：左边作曲者，中间波形，右边歌名；暂停时整体淡一些 */
-.track-waveform { left: 50%; top: calc(50% - 120px); height: 104px; transform: translate(-50%, -50%); text-shadow: var(--halo); }
-.interface.is-waveform-open .track-waveform { opacity: 1; pointer-events: auto; }
-.track-waveform.is-paused .waveform-canvas, .track-waveform.is-paused .waveform-title, .track-waveform.is-paused .waveform-artist { opacity: 0.5; }
-/* 波形下面的介绍 */
-.waveform-notes { position: absolute; left: 50%; top: calc(100% + 34px); transform: translateX(-50%); width: min(24em, calc(100vw - 32px)); text-align: center; line-height: 1.7; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
-.waveform-notes p { margin: 0 0 1em; }
-.waveform-notes p:last-child { margin: 0; }
-.waveform-canvas { display: block; height: 104px; filter: drop-shadow(0 0 5px rgb(7 17 19 / 0.28)); }
-.waveform-artist, .waveform-title { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; cursor: pointer; transition: opacity var(--fade) var(--fade-ease); }
-.waveform-artist { right: calc(100% + 24px); }
-.waveform-title { left: calc(100% + 24px); font-style: italic; }
-.waveform-title[data-year]::after { content: " (" attr(data-year) ")"; font-style: normal; }
-.track-waveform.is-metadata-hidden .waveform-artist, .track-waveform.is-metadata-hidden .waveform-title { opacity: 0; }
-.waveform-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: 104px; }
-.waveform-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
-@media (max-width: 700px) {
-  .track-waveform, .waveform-canvas { height: 88px; }
-  .waveform-artist, .waveform-title { top: auto; right: auto; left: 50%; transform: translateX(-50%); }
-  .waveform-artist { bottom: calc(100% + 10px); }
-  .waveform-title { top: calc(100% + 10px); }
-  .waveform-notes { top: calc(100% + 64px); }
-}
-.interface:not(.is-resting) .control { opacity: 0; pointer-events: none; }
-
-/* time dial */
-.time-scrubber {
-  --dial-w: 358px;
-  --dial-h: min(378px, calc(100vh - 180px));
-  --active-w: 114px;
-  left: 50%;
-  top: calc(50% - 14px);
-  width: var(--dial-w);
-  height: var(--dial-h);
-  transform: translate(-50%, -50%);
-  text-shadow: var(--halo);
-}
-.interface.is-time-selected .time-scrubber { opacity: 1; }
-.time-ticks { position: absolute; inset: 0; }
-/* 刻度是一列小圆点；每个时节的分界点大一些，时节中间那一点的右侧写着时节名 */
-.time-ticks span {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #fff;
-  transform: translate(-50%, -50%);
-}
-.time-ticks span.is-major { width: 5px; height: 5px; box-shadow: 0 0 5px rgb(7 17 19 / 0.3); }
-.time-ticks span[data-label]::after {
-  content: attr(data-label);
-  position: absolute;
-  top: 50%;
-  left: calc(50% + var(--active-w) / 2 + 14px);
-  transform: translateY(-50%);
-  font-size: 0.78em;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  opacity: calc(var(--lab, 1) * 0.75);
-}
-.time-active-tick { position: absolute; left: 50%; top: 50%; width: var(--active-w); height: 1.5px; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 5px rgb(7 17 19 / 0.25); }
-
-.time-slider-value, .time-slider-mode {
-  position: absolute;
-  top: 50%;
-  height: 28px;
-  line-height: 28px;
-  transform: translateY(-50%);
-  white-space: nowrap;
-}
-.time-slider-value { right: calc(50% + var(--active-w) / 2 + 8px); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; pointer-events: auto; cursor: grab; }
-.time-slider-meridiem { letter-spacing: 0; }
-.time-slider-mode { left: calc(50% + var(--active-w) / 2 + 20px); font-style: italic; pointer-events: auto; transition: opacity var(--fade) var(--fade-ease); }
-.time-slider-mode:disabled { cursor: default; pointer-events: none; }
-.time-scrubber.is-dragging .time-slider-mode { opacity: 0.5; }
-.time-drag { position: absolute; left: 50%; top: 0; width: 144px; height: 100%; transform: translateX(-50%); cursor: grab; pointer-events: auto; touch-action: none; }
-.interface:not(.is-time-selected) .time-scrubber * { pointer-events: none !important; }
-
-
-/* ---------------------------------------------------------------- context menu */
-.context-links {
-  position: fixed;
-  z-index: 20;
-  left: var(--context-x, -200px);
-  top: var(--context-y, -200px);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  width: min(320px, calc(100vw - 36px));
-  line-height: 1;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--fade) var(--gentle-ease);
-}
-.context-links.is-open { opacity: 1; pointer-events: auto; }
-.context-link {
-  display: flex;
-  width: 150px;
-  height: 25px;
-  margin-right: -30px;
-  padding: 0 30px;
-  align-items: center;
-  justify-content: flex-end;
-  color: #ffffff7f;
-  text-decoration: none;
-  white-space: nowrap;
-  text-shadow: var(--halo);
-  transition: color 0.36s var(--gentle-ease);
-}
-#change-scene { width: 190px; margin-bottom: 16px; }
-.context-link::after {
-  content: "";
-  display: block;
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  margin-left: 7px;
-  border-radius: 50%;
-  background: #fff;
-  opacity: 0;
-  transition: opacity 0.36s var(--gentle-ease);
-}
-.context-link:hover, .context-link:focus-visible { color: #fff; }
-.context-link:hover::after, .context-link:focus-visible::after { opacity: 1; }
-
-/* ---------------------------------------------------------------- the year */
-.time-numerals { letter-spacing: 0; }
-.time-meridiem:empty { display: none; }
-.time-slider-mode { display: none; }
-.time-slider-value { letter-spacing: 0; }
-.verse {
-  position: absolute;
-  left: 50%;
-  top: 30%;
-  width: min(90vw, 34em);
-  margin: 0;
-  transform: translate(-50%, -50%);
-  font-style: italic;
-  font-size: 1.12em;
-  letter-spacing: 0.012em;
-  text-align: center;
-  text-shadow: var(--halo);
-  opacity: 0;
-  filter: blur(6px);
-  pointer-events: none;
-  transition: opacity 3.2s ease, filter 3.2s ease, letter-spacing 9s ease;
-}
-.verse.is-visible { opacity: 0.9; filter: blur(0); letter-spacing: 0.035em; transition-duration: 2.6s, 2.6s, 12s; }
-.interface:not(.is-resting) .verse { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .verse { filter: none; transition: opacity 0.4s; } }
-
-/* ---------------------------------------------------------------- 天空上的光标：光斑两侧各一个细箭头，提示可以左右拖动换季节 */
-.lake.is-over-backdrop { cursor: none; }
-/* 天空很亮，白光斑用叠加会看不见：天空上改成正常叠加，外面加一圈很淡的暗晕 */
-.lake.is-over-backdrop .cursor-ring { mix-blend-mode: normal; filter: drop-shadow(0 0 3px rgb(7 17 19 / 0.35)) drop-shadow(0 0 10px rgb(7 17 19 / 0.18)); }
-/* 季节刻度盘也不用上下双箭头，换成“抓手”，和抓着滚筒拖的手感一致 */
-.time-scrubber.is-dragging .time-drag, .time-scrubber.is-dragging .time-slider-value { cursor: grabbing; }
+/* 垫底小图：pack.py 写入 */
+:root[data-season="0"] #view{background-image:url(data:image/webp;base64,UklGRoIBAABXRUJQVlA4IHYBAACQBwCdASogABIAPikQh0KhoQoCqgwBQliAJ0yhIF34N0S4E2K6QEWAdLRWTQeFyVVO8vWwZmV1uoSFC+8Dcn5KdAn9z2AA/v/nz6YxKT8wpvdbgaShFfQsfaTcBvB3ybIoKBxrQA8d/3vDCcjfE+fkudQodjsVjQO8ut+iCowPmezW+lOp3pnw3YLPJ9MbkBVwNT/oAkb4V6KRrKpAcT/6eUOJpr8lWOUvzu4G+nNb2QaOmBzwqRVZj5hZM6imnAPb0pFurm657xonnQzBNDbgexGgNjKNgNOY71YZccUxRaxNxovtVzvIb9bnPFnVRLhUZknG2nhipohfN5m7syg0xqJq5vRDpc7dMLL9wKqiPNStZh3ihsJ/wm+60LkDzBZ1JfXWJF3ZW1JINEf/cBpgP70qt6JCWJ+DxlwkrbGDQj+75GTBGNIyRpJqO8QH3rfsTXT/dNkV8w0lDNdcJNfB3XtuI/T8Hde24kBYRNnb/JhE2doAAA==)}
+.phone[data-season="0"] #view{background-image:url(data:image/webp;base64,UklGRuIAAABXRUJQVlA4INYAAACwBACdASoPACAAPikQhkIhoQwCAAwBQlAE6ZQjuEg5BGBdeLPh7oCl0GPC76koAP7/QAnwGbHaw83zqo0HD1nCoH5ePwgNcxSJj3J4DG25frSk/H9pvwo/Enj8gfSc4+Vbp/nf1/kA5F88yh9JUWrf6u5hT+HGKVRWii/TCvq/wu80v4/135U5Edd/1cRfu/K7Z4k2qivpcX42xkKtcnmZ9So20jV22ZzIV2/HP5Tsf7pVmpzB6JpnzY1Yr9v49xDPf+ZrMwGvGexebbkkvHpy3j8sYAAA)}
+:root[data-season="1"] #view{background-image:url(data:image/webp;base64,UklGRogBAABXRUJQVlA4IHwBAAAwCACdASogABIAPikQh0KhoQoCqgwBQlmAJ0y1TV3mfCGbBmAOwAvgDpWKxnz+nmIXMwvGgldIsW4UHziuy71eU37a+VuNYRQFAAD+//4lewsjclBTefIMtX29BnNPpiTVV1//5UWf2f2x81gKryJekK6fWPATB3TKClbkYMc0PDIn/VBQzPNLtdtubT468uaJq3d9ZNj355/mdz+8/XdXY9n/wT4w932LDu1O9AddJLoQD0oKP+fhGRLGq2P+vdf/TozUjXW93s33rq9MBNd8/aNNT0Y/q7kDsd+DEQtBBTa1ZyuEgWVmq2WW+0LIeUs5mWzIF6X1YXK+t4DzCRxtFca1yk1h3bvGyu4D7sNdjf5TMvuBW1OtnT1MH7BcOXB6LeTM4/GtE4P2cLyTVoDCKJGC8+nHZxopNXMWNb3tvlxxB/UmeUlTLVS//64XHk9KnpcxZLZaG7bYBvrUagLzCcwaxf/BlQdn19fb0kmx+5ZfVHKcJBZlwAAAAA==)}
+.phone[data-season="1"] #view{background-image:url(data:image/webp;base64,UklGRu4AAABXRUJQVlA4IOIAAABQBQCdASoPACAAPikQhkIhoQwCAAwBQlkAJ0yhHA3kv4q1IFYZgMr+HE05KMYUi3w4bAAA/v7BtBwHAuP0g6hWhXTjyg0yQjv3pX+29DRqiBnyNjQZDMW0D+kqEyavB5+cx7C4Qjmn2TnsVasiTP5BLhKEEcCf7d322IVxvHWdj/6U64sgedU8O4/5LMfjzHV/hu//9lSgyJ3/cR+B+aK+5Y26Nh8GwHyTmhyjjNoAEjjvLD7C9DGz6so5bW65T4O6DUdrVxLJxOmwrnWYxF31k3s4DtaBJ7SIEY9je/Ah8AAA)}
+:root[data-season="2"] #view{background-image:url(data:image/webp;base64,UklGRpQBAABXRUJQVlA4IIgBAACQCACdASogABIAPikSh0KhoQoCAAwBQlAE6Zap/DyDhDNg2wzgTin/AfcA4USsZ11SpPB5/dvee2PRG74uDF+Cfm8sptClFSnPoj1PjAD+//5hOGfvHXk9xpQFjZwdTmvEZg7zwYFq7R1Cjfd58SL9c/OjxECuW9TcyFB8ln35MxkciR91XszA82nIBxWYS7wV/bixXJmBVoU5UpwS2SfFW4JM3v9iAPjreL/os3iDGdsdFOBP+4+m7SEiQfw4JF5wutED9yWT/q/wj0+Jxv8ZZ//lNtb18pVszz7f+5cKIZbLlJPHeQmzrpjaTwG7+DvehV7rMd+XejxzMx2n27814a8iLfe/wMGqU4p+WEVJvkHxibodtpfnAhJezfRjrz+3F5VvlevEG5KZGudI/9X9nEoiM7+3hv87k58lqviIWGprPATJedIL0L5b4PFGzZBlqa8aY6o3gmNjLqsR29rsrdmTBTiDGm6OMPcuV1crdG816LXr3jeDCJferY0yQAtuh8s4MAAAAA==)}
+.phone[data-season="2"] #view{background-image:url(data:image/webp;base64,UklGRuYAAABXRUJQVlA4INoAAACwBACdASoPACAAPikQhkIhoQwCAAwBQlAE6ZQjwMEu/G2CkmDPYQSmzvMRKFyAAP7+qq/NUti36B+qh6CW3CX9uhHlD2MHuR/0hOzYHNTGxnA6gVOmK238E/WPygRnhexWMd8Tq/tTzK/QVFjB1daJVyv81///lVVD5JTsO95+ePjAf8I/lQFr6iLvx7rzQY0Meqa5hvhZc4Qlkp/W8H6Jo3gIhr3ySqJB9tyLg8IwYgZk4DyOxpnnyQ3eqhiz6uh/1hX8QA2CX6pKs91N/qvXaDtlUdEzoFcAAA==)}
+:root[data-season="3"] #view{background-image:url(data:image/webp;base64,UklGRnoBAABXRUJQVlA4IG4BAAAQCACdASogABIAPikShkKhoQoCqgwBQliAJ0y1TmfpvCGbB9zckv5kvxWIA8QC+AOlcBMrP7IhgmbSuGjJzvP/+vwBzX6RbZ4AAP7/6DeyusSyTceg2OznO1nfxMuwjJ2Cb+/Tj/4ucCG7+kTPVRuLmkXV3qKWET8V1edIVDK/PA+cfwgrm05T7Kzn+I//Tx9VX/orfIZ2jPf0C8kSnxvsDvkRlCi2GTy6xUQVJGiL5fHOj5wO8De7fjQ7+0p7bPXD9w8sP6Z6XNJ17p4XfZsP9XK0di8FgcRWIdlW5y7LG4zpCISecP/2N3rPqvcFTna3GLip4ve19utu+jazYt8C3atlazfeemWsD/9wIH6xzuyU4EqauRZX5DxN1gOpwOuGU26qyzoGyPFuf6wGfewliLRaOGdDvMn3dKGEEZm22zVDUgpA9xXwFICTIe9yd0rBP9Bs5wx1FORxnB3Xb9QOfB3XZgtIZJ1lkQJuwAA=)}
+.phone[data-season="3"] #view{background-image:url(data:image/webp;base64,UklGRu4AAABXRUJQVlA4IOIAAAAwBQCdASoPACAAPikQhkIhoQwCAAwBQlAE6ZQjub0mmAARgfeXhgV8ZLDEhWjj4e9UgAD+/pMqsa7kJMNdG5+fhF5IcdsmrqeNZdOW5s7oRxy7TnYJzkWCDdYapseZGUKXAhZBfZPv51zOPnVfY/BcezekLsPsx7g0ACa+M2+v+q07+Ky0T2YNn9gEO/H/4XHl/LfGR5+7WjTf9XOc/P+p+zho1s8B7E+Hq5d00vmOGCo/DbkWZPgP922p5ejJuN0fLpB18kAWARKhsHJBA/VU+RtrGE2a7k988AIjddSkAAAA)}
+/* 完 */
