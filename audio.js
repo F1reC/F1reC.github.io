@@ -85,7 +85,8 @@ export function createSound(onmusic = () => {}) {
     src.connect(dry).connect(vol)
     src.connect(high).connect(verb).connect(wet).connect(vol)
     vol.connect(out)
-    return (song = { el, vol, stop: 0 })
+    const ear = ctx.createAnalyser(); src.connect(ear)
+    return (song = { el, vol, ear, stop: 0 })
   }
 
   // 灯绳：一个文件里排着 12 段，每段 .24 秒：开灯 3 段、关灯 3 段、开灯后松手 3 段、关灯后松手 3 段
@@ -132,6 +133,13 @@ export function createSound(onmusic = () => {}) {
       clearTimeout(s.stop)
       try { await s.el.play() } catch { return } // 浏览器不让：等下一次触碰
       if (ctx.state !== 'running') await Promise.race([open, new Promise((r) => setTimeout(r, 10000))]) // 准放了，但声音设备慢的时候要等它一下
+      // Safari 说开始放了，声音还要晚一点才到，网慢时晚几秒：听见了再淡入（开头要是静音，最多等它走 1.5 秒）
+      const heard = new Float32Array(s.ear.fftSize), from = s.el.currentTime
+      while (me === turn && ctx.state === 'running' && !s.el.paused && s.el.currentTime - from < 1.5) {
+        s.ear.getFloatTimeDomainData(heard)
+        if (heard.some((v) => v)) break
+        await new Promise((r) => setTimeout(r, 20))
+      }
       if (me !== turn) return
       if (ctx.state !== 'running') return s.el.pause()
       playing = true; fade(MUSIC_LEVEL, 0.65); mix(); onmusic() // 真响了才开始淡入，约 2 秒
