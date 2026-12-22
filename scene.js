@@ -32,11 +32,12 @@ const el = (host, tag, css = '') => { const n = document.createElement(tag); n.s
 const url = (path) => new URL(path, import.meta.url).href
 const show = async (img, src) => { if (img.dataset.src === src) return true; img.dataset.src = src; img.src = url(src); try { await img.decode() } catch { return false } return img.dataset.src === src }
 
-// 选项：clock 时间；progress 0 桌前 1 湖边；reduced 减弱动态；onframe(dt) 每帧画之前叫一次；onlayout 把桌子的取景报给绳子；onlight 把天光报给绳子；ontap 点到的是水还是冰
-export function createScene(host, { clock, progress = 0, reduced = false, onframe, onlayout, onlight, ontap }) {
+// 选项：clock 时间；progress 0 桌前 1 湖边；reduced 减弱动态；night 用新的夜色（false 是引擎原来的夜）；onframe(dt) 每帧画之前叫一次；onlayout 把桌子的取景报给绳子；onlight 把天光报给绳子；ontap 点到的是水还是冰
+export function createScene(host, { clock, progress = 0, reduced = false, night = true, onframe, onlayout, onlight, ontap }) {
   const art = document.createElement('div'); art.className = 'art'; host.append(art); host = art
   const back = el(host, 'img'), film = el(host, 'canvas', 'width:100%;height:100%;opacity:0;transition:opacity .7s ease-in-out')
   const desk = { night: el(host, 'img', 'will-change:transform'), day: el(host, 'img', 'will-change:transform,opacity;opacity:0') }
+  if (reduced) desk.day.style.transition = 'opacity .5s ease-in-out'
   let t = progress, W = 0, H = 0, phone = false, lake = null, live = false, paused = false, light = -1, dayReady = false, opening = null, shape = ''
   const kind = () => (phone ? '-phone' : ''), where = () => (t < .5 ? 'desk' : 'lake')
   const still = () => `assets/poster/${SEASONS[Math.floor(((clock.P % 1) + 1) % 1 * 4) % 4]}-${clock.day > .5 ? 'day' : 'night'}${kind()}-${where()}.webp`
@@ -76,8 +77,8 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
       setTimeout(loadDay, 300)
       let full = false
       lake = await createLake(film, {
-        view: 'vast', seed: 0, camera: (w, h, f) => shotAt(w, h, phone, t, f), onSurfaceTap: ontap,
-        beforeFrame(dt) { onframe?.(dt); lake?.setYear(clock.state); if (!full && lake) { full = true; lake.calm() } if (live) { layout(); shine() } },
+        view: 'vast', seed: 0, night, fine: t >= .5, camera: (w, h, f) => shotAt(w, h, phone, t, f), onSurfaceTap: ontap,
+        beforeFrame(dt) { const h = clock.H, trip = clock.goal != null; onframe?.(dt); if (trip) lake?.flow(clock.H - h); lake?.setYear(clock.state); if (!full && lake) { full = true; lake.calm() } if (live) { layout(); shine() } },
         onlost() { live = false; lake = null; film.style.opacity = 0; back.style.visibility = ''; poster(); layout() },
       })
       await lake.ready
@@ -96,6 +97,15 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
     // 没在连续画的时候，时间或镜头变了就补一帧（或换一张静图）
     refresh() { if (live) { lake.step() } else { shine(); return poster() } },
     pause(v = true) { paused = v; if (!live) return; if (v || reduced) lake.stop(); else lake.start() },
+    // 到了湖边，石头换成最细的那套。时间正快走的时候不下载也不换
+    sharpen() { if (live && !phone && !clock.busy) lake.sharpen(() => clock.busy) },
+    // 减弱动态、或只有静图的时候，换季和拉灯不快进，叠化过去：先留下现在这一幕，返回的函数一叫就慢慢撤掉
+    fade() {
+      const n = live ? el(host, 'canvas', 'width:100%;height:100%') : back.cloneNode()
+      if (live) { n.width = film.width; n.height = film.height; lake.copy(n.getContext('2d')) }
+      ;(live ? film : back).after(n)
+      return () => { n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-in-out', fill: 'forwards' }).finished.finally(() => n.remove()) }
+    },
     // 减弱动态时，点了水也让它动几秒
     stir(s = 5) { if (live && reduced) { lake.start(); clearTimeout(this.z); this.z = setTimeout(() => lake?.stop(), s * 1000) } },
     at(x, y) { if (!live || y > lake.camera.cut) return null; const r = host.getBoundingClientRect(); return lake.worldAt(x - r.left, y - r.top) },

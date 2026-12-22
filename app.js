@@ -3,6 +3,10 @@ import { createClock, quarter } from './clock.js'
 import { createScene, WOOD } from './scene.js'
 import { createCord } from './cord.js'
 
+// 浏览器里还留着旧页面、却取到了这份新脚本：整页重新取一次，不混着用
+const V = '20261223', kept = (v) => { try { return v ? sessionStorage.setItem('v', v) : sessionStorage.getItem('v') } catch { return V } }
+if (document.documentElement.dataset.v !== V && kept() !== V) { kept(V); location.reload(); await new Promise(() => {}) }
+
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)]
 const html = document.documentElement, stage = $('#stage'), view = $('#view'), rig = $('#rig')
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -53,19 +57,19 @@ const cord = createCord({
   canvas: $('.pull'), hot: $('.hits .cord'), flash: $('.flash'), stage, calm,
   active: () => S.space === 'desk' && !html.classList.contains('flying'), touched: () => { if (byTouch) light(null) },
   // 拉一下，时间往前快走到最近的天黑或天亮。灯不是自己开关的，是天黑了才亮
-  toggle() { const day = clock.lamp(calm || !scene.live); if (!scene.moving) scene.refresh(); Sound.season(); return day },
+  toggle() { const jump = calm || !scene.live, undo = jump && scene.fade(), day = clock.lamp(jump); redraw(undo); Sound.season(); return day },
   sound: { pull: (...a) => Sound.pull(...a), wake: () => Sound.wake(), near: () => Sound.make() },
 })
 const cam = { p: +far(), v: 0, to: +far(), go: null }
 const scene = createScene(view, {
-  clock, progress: cam.p, reduced: calm,
+  clock, progress: cam.p, reduced: calm, night: !/[?&]sky=old\b/.test(location.search), // ?sky=old 看引擎原来的夜色
   onlayout(f) {
     const key = [f.mobile, f.W, f.H].join()
     if (key !== shape) { shape = key; Object.assign(rig.style, { width: f.w + 'px', height: f.h + 'px' }); cord.layout(f.mobile, { x: f.x, y: f.y, w: f.w, h: f.h }) }
     rig.style.transform = `translate3d(${f.tx}px,${f.ty}px,0) scale(${f.z})`
     rig.style.transformOrigin = '0 0'; rig.style.opacity = f.progress > (f.still ? .5 : .97) ? 0 : 1
   },
-  onlight(v) { cord.light(v, clock.busy); const d = +(v > .5); if (d !== daylight) { daylight = d; tint(); $('[data-lamp]').setAttribute('aria-pressed', !!d) } },
+  onlight(v) { cord.light(v, clock.busy && S.space === 'desk'); const d = +(v > .5); if (d !== daylight) { daylight = d; tint(); $('[data-lamp]').setAttribute('aria-pressed', !!d) } },
   ontap: (kind) => Sound.splash(tapped, tapped.k, kind === 'ice'),
   onframe,
 })
@@ -96,7 +100,7 @@ scene.ready.then(() => {
   // 湖接上以后绳子自己晃一次；网慢就不等它
   if (!calm) Promise.race([scene.open.wait, new Promise((ok) => setTimeout(ok, 4000))]).then(() => setTimeout(() => cord.nudge(), 700))
 })
-const wakeLake = () => scene.open().then(() => { rest(); if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) })
+const wakeLake = () => scene.open().then(() => { rest(); if (S.space === 'lake') { clearTimeout(nap); nap = setTimeout(finest, 900) } if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) })
 
 // 镜头：半路改主意，带着原来的速度拐回去，不停顿也不跳
 function fly() {
@@ -115,9 +119,11 @@ function fly() {
   }
 }
 let nap
+const finest = () => { if (S.space !== 'lake') return; if (clock.busy) nap = setTimeout(finest, 900); else scene.sharpen() }
 function arrive() {
   if (cam.go) return
   html.classList.remove('flying'); clearTimeout(nap)
+  if (S.space === 'lake') nap = setTimeout(finest, 900)
   if (S.space === 'toys' || S.space === 'story') nap = setTimeout(rest, 1000) // 压暗以后看不见水，不用一直算
   else rest()
 }
@@ -182,10 +188,13 @@ $('.row').addEventListener('scroll', () => { if (!byTouch || !S.toy) return; con
 // 横着滑：滚轮上下也算左右
 $('.row').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $('.row').scrollLeft += e.deltaY; e.preventDefault() } }, { passive: false })
 addEventListener('resize', () => { html.classList.toggle('phone', stage.clientWidth / stage.clientHeight < .8); light(S.lit) })
-// 点一下：时间一路走过去，日出日落、雪线、叶色都看得见。还没走到时再点一次，直接到
+// 停着的时候补一帧（没有引擎就换一张静图），画好了再把上一幕撤掉
+const redraw = (undo) => Promise.resolve(scene.moving || scene.refresh()).finally(() => undo && undo())
+// 点一下：时间一路走过去，走完整的一天一夜，日落、星空、日出、雪线、叶色都看得见。还没走到时再点一次，直接到
 function goSeason(p) {
-  clock.season(p, calm || !scene.live)
-  if (!scene.moving) { scene.refresh(); if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) }
+  const jump = calm || !scene.live, undo = jump && scene.fade()
+  clock.season(p, jump); redraw(undo)
+  if (!scene.live) line(LINES[quarter(clock.P) * 2][1])
   passed(); Sound.season(true)
 }
 // 按住「春夏秋冬」左右拖：用手拨时间，往右是往后

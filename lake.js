@@ -1,6 +1,7 @@
 // WebGL2 lake: procedural atmosphere + analytic waves + interactive ripple sim over a refracted pebble bed.
-// 引擎是 Seasons Lake（MIT，见 assets/来源.md），着色器、调色、波浪、天气、光都没动。
-// 本站加的只有这几样：camera（镜头参数和桌子挡住的那条线）、beforeFrame、start / stop / step / calm（暂停、补一帧、开场的风）、onlost；作品面板的玻璃那段去掉了。
+// 引擎是 Seasons Lake（MIT，见 assets/来源.md）。白天和它逐像素一样：着色器、调色、波浪、天气、光都没动。
+// 本站加的：冬天的冰（LAKE ICE）；夜色（NIGHT，uNight4.x 是夜的权重，白天是 0，走原来的路）；camera（镜头参数和桌子挡住的那条线）、
+// beforeFrame、start / stop / step / calm（暂停、补一帧、开场的风）、flow（时间快走时云跟着走）、onlost；加载拆成小段。作品面板的玻璃那段去掉了。
 
 const DEG = Math.PI / 180
 
@@ -83,13 +84,61 @@ vec3 photoSky(vec3 d){
   vec3 b = exp2(uRange.z + texture(uKeyB, uv).rgb * (uRange.w - uRange.z));
   return mix(a, b, uMix);
 }
-vec3 skyFull(vec3 d, float hi){
+// --- NIGHT 1/3. 银河贴图绕天极转：横轴是转过的角度，120° 一圈首尾相接；纵轴是离银河的角度
+uniform sampler2D uMilky;
+uniform vec4 uNight4; // 夜的权重、转过的角度、星轨的长度、一个像素有多宽（0 是原来的夜）
+// 细碎的星点，和贴图转同一根轴。时间快走时每颗星沿着自己的圈拉成一道光迹
+vec3 grains(vec2 a, float n, float row, float len, float px, float want){
+  float cell = 2.0944 / n, y = floor(a.y / row);
+  float x = a.x / cell + fract(sin(y * 12.99 + n) * 437.58) * n;
+  float x0 = floor(x), reach = floor(len * .5 / cell + 1.);
+  vec3 c = vec3(0.);
+  for(float k = -3.; k < 3.5; k++){
+    if(abs(k) >= reach) continue;
+    vec3 r = fract(sin(vec3(1., 7., 13.) + dot(vec2(mod(x0 + k, n), y), vec2(127.1, 311.7)) * vec3(1., 1.13, .87)) * 43758.5453);
+    float along = max(abs(x - x0 - k - .1 - .8*r.x) * cell - len * .5, 0.), across = a.y - (y + .25 + .5*r.y) * row;
+    float b = max(r.z - 1. + want, 0.) / want;
+    c += b*b*b*b * exp(-(along*along + across*across) / (px*px*(.45 + .5*b))) * mix(vec3(1., .93, .84), vec3(.80, .92, 1.12), fract(r.z * 57.));
+  }
+  return c / (1. + len * 34.);
+}
+vec3 nightSky(vec3 d, float lod){
+  const float sl = .4695, cl = .8829; // 天极在右手边 28° 高，星星往右下落
+  float dec = asin(clamp(d.x*cl + d.y*sl, -1., 1.)) - .1222, phi = atan(d.y*cl - d.x*sl, d.z) + uNight4.y;
+  vec2 uv = vec2(phi / 2.0944 + .1167, .5 + dec / 1.4835);
+  vec3 cloud = pow(textureLod(uMilky, uv, max(lod, 4.6)).rgb, vec3(2.2));
+  vec3 t = vec3(.052) + max(cloud - .052, 0.) * .62;
+  if(lod < 1.){
+    float glow = dot(cloud, vec3(.333)), rush = smoothstep(.0004, .012, uNight4.z);
+    if(rush < 1.) t += max(pow(textureLod(uMilky, uv, 0.).rgb, vec3(2.2)) - cloud*1.02, -.02) * .8 * (1. - rush);
+    // 天黑到一半细星才出来：黄昏黎明那会儿白天和夜里两套天要一起算，省一点
+    float come = smoothstep(.35, .8, uNight4.x);
+    vec2 a = vec2(phi, dec);
+    if(come > 0.) t += come * (grains(a, 210., .0044, uNight4.z, uNight4.w * .95, .5) * (.36 + .6*rush)
+      + grains(a, 640., .00178, uNight4.z, uNight4.w * .8, .75) * (.08 + .4*min(glow, .3)) * (1. - .6*rush));
+  }
+  float el = asin(clamp(d.y, 0., 1.));
+  float low = exp(-el / .24);
+  vec3 tint = mix(vec3(.074, .126, .230), vec3(.172, .310, .600), low);
+  // 薄薄一层云气，星星还在
+  float veil = smoothstep(.46, .9, fbm2(d.xz / max(d.y, .09) * .42 + uWind * 5. + 3.7)) * .25;
+  t = mix(t, vec3(.07), veil);
+  t = mix(t, vec3(.062) + t*.25, .7 * exp(-el / .03)); // 贴着山脚的地方星星淡下去
+  // 手机竖着，看得到很高的天：越高越沉
+  return t * tint * (1. - .32*smoothstep(.24, .5, el));
+}
+vec3 skyDay(vec3 d, float hi){
   vec3 zen = photoSky(vec3(0., 1., 0.));
   vec3 sky = addClouds(d, photoSky(d), zen, hi);
   // overcast: a soft, even grey that is brighter overhead (CIE overcast falloff)
   float lz = dot(zen, vec3(.2126, .7152, .0722));
   vec3 grey = vec3(.9, .94, 1.) * lz * 1.55 * (1. + 2. * d.y) / 3.;
   return mix(sky, grey, uOvercast);
+}
+vec3 skyFull(vec3 d, float hi){
+  if(uNight4.x <= 0.) return skyDay(d, hi);
+  vec3 n = nightSky(d, hi > .5 ? 0. : 2.);
+  return uNight4.x >= 1. ? n : mix(skyDay(d, hi), n, uNight4.x);
 }
 `
 
@@ -335,6 +384,37 @@ vec3 iceLight(Ice s, vec3 col, vec3 light, vec3 scatter) {
 #endif
 `
 
+const SEASON_LAND = `vec3 seasonLand(vec3 c, vec2 uv){
+  float lum = dot(c, vec3(.2126, .7152, .0722));
+  float sum = c.r + c.g + c.b + 1e-4;
+  float gr = c.g / sum, rr = c.r / sum;
+  float veg = smoothstep(.33, .36, gr) * (1. - smoothstep(.25, .6, lum));
+  float dry = smoothstep(.355, .39, rr) * (1. - smoothstep(.3, .8, lum));
+  float snowy = smoothstep(.55, .95, lum) * (1. - smoothstep(.36, .4, rr));
+  vec3 c1 = mix(c, c * vec3(.88, 1.12, .82), veg);
+  c1 = mix(c1, vec3(lum) * vec3(.9, 1.25, .7), dry * .55);
+  vec3 c2 = mix(c, c * vec3(.78, 1.08, .72), veg);
+  c2 = mix(c2, vec3(lum) * vec3(.75, 1.2, .6), dry * .7);
+  // summer melts the lower snow first; soft fractal edges, no blotches
+  float melt = snowy * smoothstep(.45, .75, (1. - uv.y) * .9 + fbm2(uv * vec2(40., 18.)) * .45);
+  c2 = mix(c2, vec3(lum) * vec3(.45, .45, .47), melt * .6);
+  float larch = max(veg, dry * .7) * smoothstep(.36, .58, fbm2(uv * vec2(34., 15.) + 7.));
+  float hueN = fbm2(uv * vec2(60., 26.) + 3.);
+  vec3 gold = lum * mix(vec3(3.1, 1.75, .38), vec3(3.2, 1.05, .32), hueN);
+  vec3 c3 = mix(c, gold, larch * .9);
+  c3 = mix(c3, vec3(lum) * vec3(1.55, 1.05, .55), dry * .8);
+  // multi-scale noise so drifts have soft, natural edges; forest keeps its dark texture under a dusting
+  float drift = fbm2(uv * vec2(46., 20.)); // rotated octaves: no grid-aligned blocks when thresholded
+  float cover = smoothstep(.34, .8, uv.y * .7 + drift * .6 + lum * .9);
+  vec3 snow = vec3(.93, .98, 1.06) * min(1.3, .28 + lum * 1.3); // follows the photo's light and shade, keeps rock texture
+  float forest = max(veg, 1. - smoothstep(.03, .14, lum)); // dense dark forest keeps a light dusting
+  vec3 c4 = mix(c * vec3(.84, .9, 1.), snow, cover * mix(.92, .32, forest));
+  return c1 * uSeason.x + c2 * uSeason.y + c3 * uSeason.z + c4 * uSeason.w;
+}
+`
+let nth = 0
+const SEASON_LAND_N = SEASON_LAND.replace('seasonLand(', 'seasonLandN(').replace(/fbm2\(uv \* vec2\([^)]*\)( \+ \d\.)?\)/g, () => 'gGrain.' + 'xyzw'[nth++])
+
 const WATER_FS = COMMON + `
 in vec2 vUv; out vec4 o;
 uniform vec2 uRes, uTan;
@@ -398,43 +478,54 @@ vec4 mountains(vec3 d, float blur){
 
 // The photo is early spring. Re-grade it through the year: fresh green, deep summer green with the high
 // snow thinning, larch stands burning gold and rust in autumn, and snow creeping down the slopes in winter.
-vec3 seasonLand(vec3 c, vec2 uv){
-  float lum = dot(c, vec3(.2126, .7152, .0722));
-  float sum = c.r + c.g + c.b + 1e-4;
-  float gr = c.g / sum, rr = c.r / sum;
-  float veg = smoothstep(.33, .36, gr) * (1. - smoothstep(.25, .6, lum));
-  float dry = smoothstep(.355, .39, rr) * (1. - smoothstep(.3, .8, lum));
-  float snowy = smoothstep(.55, .95, lum) * (1. - smoothstep(.36, .4, rr));
-  vec3 c1 = mix(c, c * vec3(.88, 1.12, .82), veg);
-  c1 = mix(c1, vec3(lum) * vec3(.9, 1.25, .7), dry * .55);
-  vec3 c2 = mix(c, c * vec3(.78, 1.08, .72), veg);
-  c2 = mix(c2, vec3(lum) * vec3(.75, 1.2, .6), dry * .7);
-  // summer melts the lower snow first; soft fractal edges, no blotches
-  float melt = snowy * smoothstep(.45, .75, (1. - uv.y) * .9 + fbm2(uv * vec2(40., 18.)) * .45);
-  c2 = mix(c2, vec3(lum) * vec3(.45, .45, .47), melt * .6);
-  float larch = max(veg, dry * .7) * smoothstep(.36, .58, fbm2(uv * vec2(34., 15.) + 7.));
-  float hueN = fbm2(uv * vec2(60., 26.) + 3.);
-  vec3 gold = lum * mix(vec3(3.1, 1.75, .38), vec3(3.2, 1.05, .32), hueN);
-  vec3 c3 = mix(c, gold, larch * .9);
-  c3 = mix(c3, vec3(lum) * vec3(1.55, 1.05, .55), dry * .8);
-  // multi-scale noise so drifts have soft, natural edges; forest keeps its dark texture under a dusting
-  float drift = fbm2(uv * vec2(46., 20.)); // rotated octaves: no grid-aligned blocks when thresholded
-  float cover = smoothstep(.34, .8, uv.y * .7 + drift * .6 + lum * .9);
-  vec3 snow = vec3(.93, .98, 1.06) * min(1.3, .28 + lum * 1.3); // follows the photo's light and shade, keeps rock texture
-  float forest = max(veg, 1. - smoothstep(.03, .14, lum)); // dense dark forest keeps a light dusting
-  vec3 c4 = mix(c * vec3(.84, .9, 1.), snow, cover * mix(.92, .32, forest));
-  return c1 * uSeason.x + c2 * uSeason.y + c3 * uSeason.z + c4 * uSeason.w;
+${SEASON_LAND}// 天黑以后用的同一段调色，只是四种噪点一个像素算一遍、这一季用不到的不算（乘上去是 0）：
+// 黄昏黎明白天和夜里的山要各调一次，共用这一遍，一帧省三毫秒
+vec4 gGrain;
+void landGrain(vec2 uv){
+  gGrain = vec4(0.);
+  if(uSeason.y > 0.) gGrain.x = fbm2(uv * vec2(40., 18.));
+  if(uSeason.z > 0.){ gGrain.y = fbm2(uv * vec2(34., 15.) + 7.); gGrain.z = fbm2(uv * vec2(60., 26.) + 3.); }
+  if(uSeason.w > 0.) gGrain.w = fbm2(uv * vec2(46., 20.));
+}
+${SEASON_LAND_N}// --- NIGHT 2/3. 月光下的山和林子：同一处实景的高清裁片（az ±60°），只留明暗，罩上冷蓝；林子里比周围亮的枝头再提一点，冬天那就是霜
+uniform sampler2D uLandN;
+vec4 nightLand(vec2 uv, float el, float az, float blur){
+  const vec3 W = vec3(.2126, .7152, .0722);
+  vec2 nv = vec2(.5 + az * 1.5 / PI, uv.y);
+  float lod = log2(max(blur / (PI / 6144.), 1.));
+  vec4 t = textureLod(uLandN, nv, lod);
+  t.rgb = pow(max(t.rgb, 0.) / max(t.a, .002), vec3(1.4545)) * t.a; // 图里按 1/3.2 存，暗部的树才留得住
+  vec4 old = textureLod(uLand, uv, max(lod - .58, 0.));
+  t = mix(t, old, smoothstep(.465, .495, abs(nv.x - .5)));
+  if(t.a < .002) return vec4(0.);
+  vec3 c = seasonLandN(pow(t.rgb / t.a, vec3(2.2)) * uLandGeo.z, uv);
+  vec4 b = textureLod(uLandN, nv, max(lod, 5.));
+  float around = dot(pow(b.rgb / max(b.a, .05), vec3(3.2)), W) * uLandGeo.z, lum = dot(c, W), raw = dot(pow(t.rgb / t.a, vec3(2.2)), W) * uLandGeo.z;
+  float wood = 1. - smoothstep(.09, .3, around), up = raw / (around + .008);
+  float frost = smoothstep(.88, 2.05, up) * wood * (.4 + .6*uSeason.w) * smoothstep(.008, .03, raw);
+  lum *= mix(1., .62 + .42*raw, smoothstep(.6, .9, raw)); // 雪面自己的明暗
+  lum = mix(lum, (.4 * raw + .25 * sqrt(raw)) * (.85 + .2*uSeason.w) + .06 * (lum - raw), wood);
+  vec3 cold = mix(vec3(.58, 1., 1.78), vec3(.62, 1., 1.92), smoothstep(.05, .7, lum));
+  vec3 col = cold * (.0010 + .0325 * lum + .0105 * frost);
+  col += c * vec3(.0013, .0018, .0018); // 季节的颜色还剩一点点
+  float mist = .30 * exp(-max(el, 0.) / .04) * mix(1., .6, smoothstep(.12, .7, abs(az - .05))); // 谷底的薄雾
+  return vec4(mix(col, vec3(.0058, .0112, .0232), mist), t.a);
 }
 // Real land photo (sky cut out), spanning ±90° around the view, relit for the time of day.
 vec4 landSample(vec3 d, float blur){
   float az = atan(d.x, d.z), el = asin(clamp(d.y, -1., 1.));
   vec2 uv = vec2(.5 + az / PI, (el - uLandGeo.y) / (uLandGeo.x - uLandGeo.y));
   if(uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec4(0.);
+  vec4 dark = vec4(0.);
+  if(uNight4.x > 0.){ landGrain(uv); dark = nightLand(uv, el, az, blur); if(uNight4.x >= 1.) return dark; }
   float lod = log2(max(blur / (PI / 4096.), 1.)); // land texture: 4096 texels across 180°
   vec4 t = textureLod(uLand, uv, lod);
-  if(t.a < .002) return vec4(0.);
-  vec3 c = seasonLand(pow(t.rgb / t.a, vec3(2.2)) * uLandGeo.z, uv);
-  return vec4(c * uLandLight, t.a);
+  if(t.a < .002) return dark * uNight4.x;
+  vec3 c = pow(t.rgb / t.a, vec3(2.2)) * uLandGeo.z;
+  if(uNight4.x <= 0.) return vec4(seasonLand(c, uv) * uLandLight, t.a);
+  c = seasonLandN(c, uv);
+  float a = mix(t.a, dark.a, uNight4.x);
+  return vec4(mix(c * uLandLight * t.a, dark.rgb * dark.a, uNight4.x) / max(a, 1e-4), a);
 }
 vec4 land(vec3 d, float blur){ return uLandOn > .5 ? landSample(d, blur + uPixAng * .5) : mountains(d, blur); }
 
@@ -467,6 +558,7 @@ vec3 stars(vec3 d){
   return tint * mag * exp(-r*r*160.) * exp(-.14 / max(d.y, .01));
 }
 
+vec2 gPlane; // 这个像素在镜头平面上的位置：月亮在屏幕上要是圆的，就得在这个平面上量
 vec3 skyDirect(vec3 d, float lod, bool sharp){
   // the sky in view is computed per pixel (the sky map is far too coarse for it); reflections use the map
   vec3 c = sharp && uPhotoOn > .5 ? skyFull(d, 1.) : skyTex(d, lod);
@@ -483,7 +575,22 @@ vec3 skyDirect(vec3 d, float lod, bool sharp){
   c += warm * uSunPow * (4.*exp(-sa/(2.6*R)) + .9/(1. + pow(sa/(9.*R), 2.)));
   // moon: mottled disc with halo
   float ma = acos(clamp(dot(d, uMoon), -1., 1.));
-  if(uMoonPow > 0.){
+  if(uMoonPow > 0. && uNight4.w > 0.){
+    // --- NIGHT 3/3
+    vec3 mx = normalize(cross(vec3(0,1,0), uMoon)), my = cross(uMoon, mx);
+    vec2 mp = vec2(dot(d, mx), dot(d, my)) / .0115;
+    float mz = dot(uMoon, uFwd);
+    if(sharp && mz > .1){
+      mp = (gPlane - vec2(dot(uMoon, uRight), dot(uMoon, uUp)) / mz) * mz / .0115;
+      ma = length(mp) * .0115;
+    }
+    if(dot(d, uMoon) > 0.){
+      float r = length(mp), rim = sqrt(max(0., 1. - r*r));
+      float sea = fbm2(mp * 1.7 + 4.);
+      c += vec3(.93, .97, 1.) * (.46 + .72 * smoothstep(.32, .62, sea)) * (.72 + .28*rim) * (1. - smoothstep(.93, 1.04, r)) * .24 * smoothstep(0., .05, uMoonPow) * (sharp ? .56 : .3);
+      c += vec3(.42, .62, 1.) * (.075*exp(-ma/.019) + .0085/(1. + pow(ma/.09, 2.))) * uMoonPow * 20. * (sharp ? 1. : .4);
+    }
+  } else if(uMoonPow > 0.){
     vec3 mx = normalize(cross(vec3(0,1,0), uMoon)), my = cross(uMoon, mx);
     vec2 mp = vec2(dot(d, mx), dot(d, my)) / .012;
     if(length(mp) < 1.) c += vec3(1., .98, .94) * (.72 + .28 * fbm2(mp * 2.3 + 4.)) * 1.1 * uMoonPow * 20.;
@@ -590,11 +697,13 @@ vec3 aces(vec3 c){ return clamp((c*(2.51*c + .03)) / (c*(2.43*c + .59) + .14), 0
 void main(){
   vec2 ndc = vUv * 2. - 1.;
   vec3 rd = normalize(uFwd + ndc.x*uTan.x*uRight + ndc.y*uTan.y*uUp);
+  gPlane = ndc * uTan;
   vec3 col;
   if(rd.y >= -.0004){
-    col = skyDirect(rd, 0., true);
     vec4 m = land(rd, 0.);
-    col = mix(col, m.rgb, m.a);
+    // 天黑以后，山完全挡住的地方不用算天
+    if(uNight4.x > 0. && m.a >= 1.) col = m.rgb;
+    else { col = skyDirect(rd, 0., true); col = mix(col, m.rgb, m.a); }
   } else {
     float t = -uEye.y / rd.y;
     vec3 P = uEye + rd * t;
@@ -625,6 +734,7 @@ void main(){
     vec3 refl = skyDirect(r, max(lod - .3, 0.), false);
     vec4 m = land(r, sqrt(sv) * .9 + fp*.02);
     refl = mix(refl, m.rgb, m.a);
+    refl *= 1. + .7*uNight4.x;
 
     // refraction into the pebble bed
     vec3 tr = refract(rd, n, 1./1.333);
@@ -696,9 +806,11 @@ void main(){
     vec3 Tv = exp(-sigma * path);
     vec3 scat = mix(vec3(.008, .02, .03), vec3(.022, .036, .034), clamp(silt, 0., 1.)) * (uDay + .014*uNight) * 1.4;
     scat += amb * .012;
+    scat *= 1. - .8*min(1., uNight4.x * 2.5);
     vec3 refr = bed * Tv + scat * (1. - Tv);
 
     col = refr * (1. - F) + refl * F;
+    col += uNight4.x * vec3(.0001, .0005, .0015) * (1. - .5*F);
 
     // glints: sharp GGX + broad sunset road
     float bre = uBreeze / 100.;
@@ -708,6 +820,12 @@ void main(){
     float a1 = sqrt(.0005 + sv*.35 + .00008*uBreeze) * (moonLit ? .55 : 1.);
     float spec = ggx(nh, a1) * fresnel(max(dot(h, v), 0.)) / (4. * nv) ;
     vec3 glintCol = mix(Lc, vec3(1., .55, .2) * length(Lc), .7*uSunset);
+    if(uNight4.w > 0. && moonLit){
+      float wide = ggx(nh, max(a1*2.1, .035)) * fresnel(max(dot(h, v), 0.)) / (4. * nv);
+      vec3 g2 = Lc * wide * step(0., L.y) * (.55 + .9 * noise2(p * vec2(3.1, 9.) + uTime * .12));
+      float m = max(g2.b, 1e-6);
+      col += g2 / m * .0085 * log(1. + m / .0085);
+    } else
     col += glintCol * spec * (moonLit ? 1.2 : (1. - .55*uSunset) * .55) * step(0., L.y);
     float a2 = .11 + .045*bre;
     vec3 road = mix(Lc, vec3(1., .4, .065) * length(Lc), .9*uSunset);
@@ -836,27 +954,56 @@ function target(gl, w, h, mips) {
   return { tex, fb, w, h }
 }
 
-// 下载和解码都在旁边的线程里做，主线程只管上传，桌前不卡。线程用不了就在这儿解
+// 加载拆成小段，每段之间让页面画一帧。下载、解码、切条都在旁边的线程里做，主线程一条一条传给显卡；线程用不了就在这儿做
+const breath = () => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(ok, { timeout: 60 }) : setTimeout(ok, 9)))
+const STRIP = 512
+async function strips(blob, options) {
+  const b = await createImageBitmap(blob, options)
+  if (b.height <= STRIP * 2) return [b]
+  const rows = []
+  for (let y = 0; y < b.height; y += STRIP) rows.push(createImageBitmap(b, 0, y, b.width, Math.min(STRIP, b.height - y), { premultiplyAlpha: options.premultiplyAlpha, colorSpaceConversion: 'none' }))
+  return Promise.all(rows)
+}
 let decoder = null
 const waiting = new Map()
 function bitmap(url, options) {
-  const here = async () => createImageBitmap(await (await fetch(url)).blob(), options)
+  const here = async () => strips(await (await fetch(url)).blob(), options)
   if (decoder === null) try {
-    decoder = new Worker(URL.createObjectURL(new Blob(['onmessage=async({data:[i,u,o]})=>{try{const r=await fetch(u);if(!r.ok)throw 0;const b=await createImageBitmap(await r.blob(),o);postMessage([i,b],[b])}catch{postMessage([i])}}'], { type: 'text/javascript' })))
+    decoder = new Worker(URL.createObjectURL(new Blob([`const STRIP=${STRIP};${strips};onmessage=async({data:[i,u,o]})=>{try{const r=await fetch(u);if(!r.ok)throw 0;const b=await strips(await r.blob(),o);postMessage([i,b],b)}catch{postMessage([i])}}`], { type: 'text/javascript' })))
     decoder.onmessage = ({ data: [i, b] }) => { waiting.get(i)?.(b); waiting.delete(i) }
     decoder.onerror = () => { decoder = false; waiting.forEach((f) => f()); waiting.clear() }
   } catch { decoder = false }
   if (!decoder) return here()
   return new Promise((ok) => { const i = url + Math.random(); waiting.set(i, ok); decoder.postMessage([i, new URL(url, document.baseURI).href, options]) }).then((b) => b ?? here())
 }
+let turnstile = Promise.resolve() // 一次只传一条
+function upload(gl, rows, format, mips) {
+  const w = rows[0].width, h = rows.reduce((n, r) => n + r.height, 0), tex = gl.createTexture()
+  const job = async () => {
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, format, w, h)
+    if (rows.length > 1) { // 大图先让显卡整张清一遍：不然 Safari 传第一条之前会自己清，要停六七十毫秒
+      const fb = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb)
+    }
+    let y = 0
+    for (const r of rows) {
+      await breath()
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, r); y += r.height; r.close?.()
+    }
+    if (mips) { await breath(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.generateMipmap(gl.TEXTURE_2D) }
+    return tex
+  }
+  return (turnstile = turnstile.then(job, job))
+}
 
-async function loadTexture(gl, url, srgb, aniso) {
+async function loadTexture(gl, url, srgb, aniso, busy) {
   // alpha carries stone height, so it must not be premultiplied into the colour
   const img = await bitmap(url, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
-  const tex = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, tex)
-  gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img)
-  gl.generateMipmap(gl.TEXTURE_2D)
+  while (busy?.()) await new Promise((ok) => setTimeout(ok, 250))
+  const tex = await upload(gl, img, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, true)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
@@ -867,10 +1014,7 @@ async function loadTexture(gl, url, srgb, aniso) {
 async function imageTexture(gl, url, { premultiply = false, mips = false, repeatS = false } = {}) {
   // ImageBitmap uploads ignore UNPACK_PREMULTIPLY_ALPHA, so premultiply while decoding
   const img = await bitmap(url, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: premultiply ? 'premultiply' : 'none' })
-  const tex = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, tex)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img)
-  if (mips) gl.generateMipmap(gl.TEXTURE_2D)
+  const tex = await upload(gl, img, gl.RGBA8, mips)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeatS ? gl.REPEAT : gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -950,7 +1094,8 @@ function sunAt(hours, doy = 80, lat = 38.1 * DEG) {
   const alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H))
   const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI
   const azSet = Math.atan2(Math.sin(H0), Math.cos(H0) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI
-  return { alt, az, azSet }
+  const m = H > 0 ? H - Math.PI : H + Math.PI // 离半夜多远，-π..π
+  return { alt, az, azSet, deep: m / (Math.PI - H0) }
 }
 
 const dirFrom = (alt, relAz) => [Math.cos(alt) * Math.sin(relAz), Math.sin(alt), Math.cos(alt) * Math.cos(relAz)]
@@ -973,7 +1118,17 @@ export function lighting(hours, doy = 80) {
   const sunCol = [1, Math.min(1, Math.max(0.32, 0.44 + 2 * y)), Math.min(0.94, Math.max(0.12, 0.21 + 3 * y))]
   const sunset = smooth(14, 4, altDeg) * smooth(-8.5, -1, altDeg)
   const breeze = Math.round(8 + 80 * Math.max(0, Math.cos(((hours - 13) * Math.PI) / 14)) ** 2)
-  return { sun, moon, sunPow, moonPow, sunCol, daylight, night, sunset, breeze, altDeg, clarity: 0.74 + 0.26 * smooth(-6, 0, altDeg) }
+  return { sun, moon, sunPow, moonPow, sunCol, daylight, night, sunset, breeze, altDeg, deep: s.deep, clarity: 0.74 + 0.26 * smooth(-6, 0, altDeg) }
+}
+
+// 新的夜。星空一天转 120°，正好是贴图的一圈，任何时候都接得上。
+// 月亮上半夜在左上方画面外照着山，后半夜从左边斜着落下来，天亮前沉到山谷里
+const TURN0 = -1.524, NIGHT_EXPOSURE = 6.4
+function nightfall(L, hours) {
+  const w = Math.min(1, Math.max(0, (smooth(-0.5, -7, L.altDeg) - 0.03) / 0.94)), q = Math.min(1, Math.max(0, (L.deep - 0.12) / 0.86))
+  const alt = (47 - 44.5 * Math.pow(q, 0.92)) * DEG, az = (-56 + 47 * Math.pow(q, 0.8)) * DEG
+  const moon = dirFrom(alt, az)
+  return { ...L, moon, moonPow: 0.05 * smooth(0.5, 5, alt / DEG) * L.night, dark: w, stars: TURN0 + (hours / 24) * ((2 * Math.PI) / 3) }
 }
 
 // ---------------------------------------------------------------- waves
@@ -1020,7 +1175,7 @@ function iceSample(data, w, h, u, v, k, repeat = false) {
   return (l + (r - l) * (y - j)) / 255
 }
 
-function iceNoise() {
+async function iceNoise() {
   const rnd = mulberry(9047),
     n = 512,
     data = new Uint8Array(n * n * 4)
@@ -1031,6 +1186,7 @@ function iceNoise() {
       const table = Float32Array.from({ length: size * size }, () => rnd() - 0.5)
       const b = size - 1
       for (let y = 0, i = 0; y < n; y++) {
+        if (!(y & 127)) await breath()
         const t = (y * size) / n,
           row = Math.floor(t),
           v = smooth(0, 1, t - row)
@@ -1091,7 +1247,7 @@ function iceBreakup(poly, rnd, depth = 0) {
   return { nx, ny, c, children: sides.map((side) => iceBreakup(side, rnd, depth + 1)) }
 }
 
-function iceOrders(noise) {
+async function iceOrders(noise) {
   const w = 1024,
     h = 512,
     data = new Uint8Array(w * h * 4)
@@ -1110,7 +1266,8 @@ function iceOrders(noise) {
     const eased = end < 0.18 ? 0.036 + 0.144 * Math.exp((end - 0.18) / 0.144) : end
     return Math.round((x > 0.5 ? 1 - eased : eased) * 255)
   }
-  for (let j = 0, i = 0; j < h; j++)
+  for (let j = 0, i = 0; j < h; j++) {
+    if (!(j & 15)) await breath()
     for (let a = 0; a < w; a++, i += 4) {
       const x = (a + 0.5) / w,
         y = (j + 0.5) / h
@@ -1148,6 +1305,7 @@ function iceOrders(noise) {
       data[i + 2] = (swell + 0.5) * 255
       data[i + 3] = (cross + 0.5) * 255
     }
+  }
   return { data, w, h }
 }
 
@@ -1300,9 +1458,12 @@ function iceFractures(small) {
   return canvas
 }
 
-function createIce(gl, view, small) {
-  const noise = iceNoise(),
-    map = iceOrders(noise)
+async function createIce(gl, view, small) {
+  const noise = await iceNoise(),
+    map = await iceOrders(noise)
+  await breath()
+  const cuts = iceFractures(small)
+  await breath()
   const zScale = Math.min(1.64 * view.eye, (0.96 * view.eye) / Math.tan(view.pitch + view.halfV))
   const scale = [0.44, zScale]
   function texture(source, repeat, mips) {
@@ -1319,7 +1480,7 @@ function createIce(gl, view, small) {
   const textures = [
     texture(map, false, false),
     texture({ data: noise, w: 512, h: 512 }, true, true),
-    texture(iceFractures(small), false, true),
+    texture(cuts, false, true),
   ]
   let enabled = true
   const params = new Float32Array(4),
@@ -1385,35 +1546,57 @@ function createIce(gl, view, small) {
 
 // ---------------------------------------------------------------- lake
 
-export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap, camera, beforeFrame, onlost } = {}) {
+export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap, camera, beforeFrame, onlost, night = true, fine = true } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
+  if (gl) await breath() // 建画布本身就要停一下，后面的事都另起一帧
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 float targets unavailable')
   gl.getExtension('OES_texture_float_linear')
   gl.getExtension('KHR_parallel_shader_compile')
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
   const V = VIEWS[view] || VIEWS.alt
-  const bedRes = matchMedia('(pointer: coarse)').matches ? '-2k' : ''
+  const small = matchMedia('(pointer: coarse)').matches
+  const bedRes = small || !fine ? '-2k' : ''
 
-  const progs = { sky: compile(gl, SKY_FS), sim: compile(gl, SIM_FS), water: compile(gl, WATER_FS), part: compile(gl, PART_FS, PART_VS) }
+  // 等显卡把手上的活干完再往下走。直接去问它要结果，页面会跟着一起卡住
+  const caughtUp = async () => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); for (let i = 0; i < 90; i++) { await new Promise((ok) => setTimeout(ok, 12)); if (gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.SIGNALED) break } gl.deleteSync(s) }
+  const progs = {}
+  for (const [k, ...src] of [['sky', SKY_FS], ['sim', SIM_FS], ['water', WATER_FS], ['part', PART_FS, PART_VS]]) { progs[k] = compile(gl, ...src); await breath() }
   // --- LAKE ICE 3/3. Separate shader keeps the warm-season program unchanged.
   progs.frozen = compile(gl, WATER_FS.replace('#version 300 es', '#version 300 es\n#define ICE'))
-  const [bed, bedN, photos, ice] = await Promise.all([
+  let [bed, bedN, photos, ice, milky, crisp] = await Promise.all([
     // 4K pebbles (albedo + height in alpha, and normals); phones get 2K to save GPU memory
     loadTexture(gl, `assets/bed${bedRes}.webp`, true, aniso),
     loadTexture(gl, `assets/bed_nor${bedRes}.webp`, false, aniso),
     loadPhotos(gl).catch((e) => { console.warn('Photo sky unavailable, using procedural sky', e); return null }),
-    createIce(gl, V, !!bedRes),
+    createIce(gl, V, small),
+    night ? imageTexture(gl, `assets/sky/stars${small ? '-small' : ''}.webp`, { mips: true, repeatS: true }).catch(() => null) : null,
+    night ? imageTexture(gl, `assets/land-night${small ? '-small' : ''}.webp`, { premultiply: true, mips: true }).catch(() => null) : null,
   ])
-  if (decoder) { decoder.terminate(); decoder = null }
-  Object.values(progs).forEach((p) => checkProgram(gl, p))
-  const U = Object.fromEntries(Object.entries(progs).map(([k, p]) => [k, uniforms(gl, p)]))
+  if (!milky || !crisp || !photos) night = false
+  const letGo = () => { if (decoder) { decoder.terminate(); decoder = null } }
+  if (bedRes === (small ? '-2k' : '')) letGo()
+  // 着色器在后台编完再问结果，不然会卡住等它
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+  if (parallel) for (let i = 0; i < 400 && !Object.values(progs).every((p) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)); i++) await new Promise((ok) => setTimeout(ok, 16))
+  await caughtUp()
+  const U = {}
+  for (const [k, p] of Object.entries(progs)) { checkProgram(gl, p); U[k] = uniforms(gl, p); await breath() }
 
   const vao = gl.createVertexArray()
   gl.bindVertexArray(vao)
   const sky = target(gl, SKY_W, SKY_H, true)
   const sim = [target(gl, SIM_N, SIM_N), target(gl, SIM_N, SIM_N)]
+  await caughtUp()
   for (const t of sim) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT) }
   const waves = makeWaves()
+  // 每个着色器第一次画都要再准备一下：一次一个，先画一个点
+  for (const [k, p] of Object.entries(progs)) {
+    await caughtUp()
+    gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, k === 'sky' ? sky.fb : k === 'sim' ? sim[0].fb : null); gl.viewport(0, 0, 1, 1)
+    gl.drawArrays(k === 'part' ? gl.POINTS : gl.TRIANGLES, 0, k === 'part' ? 1 : 3)
+  }
+  await caughtUp()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sim[0].fb); gl.clear(gl.COLOR_BUFFER_BIT)
 
   // ------------ state
   let hours = 12
@@ -1431,12 +1614,16 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
   const cam = { eye: [0, V.eye, 0], fwd: [0, 0, 1], up: [0, 1, 0], right: [1, 0, 0], tanH: 1, tanV: 1 }
 
   let dynScale = 1
+  // 在桌前只露出上面一截湖，下面被桌子挡着不画：省下来的像素用来把这一截画细，总数不超过湖边。镜头一推开就换回原来的细度
+  const touch = matchMedia('(pointer: coarse)').matches, peek = () => cam.cut < canvas.clientHeight * 0.5
+  let near = false
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
     const dpr = window.devicePixelRatio || 1
-    const coarse = matchMedia('(pointer: coarse)').matches
+    const coarse = touch
+    look(w, h); near = peek()
     // up to full Retina sharpness; dynScale backs off automatically if the GPU can't hold ~50 fps
-    pr = Math.min(dpr, coarse ? 1.75 : 2, Math.sqrt((coarse ? 2.2e6 : 4.6e6) / (w * h))) * dynScale
+    pr = Math.min(dpr, coarse ? (near ? 2.5 : 1.75) : 2, Math.sqrt((coarse ? 2.2e6 : 4.6e6) * (near ? 2 : 1) / (w * h))) * dynScale
     canvas.width = Math.round(w * pr)
     canvas.height = Math.round(h * pr)
     look(w, h)
@@ -1562,6 +1749,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     }
     hours = ((state.hours % 24) + 24) % 24
     L = lighting(hours, state.doy)
+    if (night) L = nightfall(L, hours)
     L.breeze = state.breeze
     const clear = 1 - 0.92 * Math.pow(state.overcast, 0.7) // clouds swallow the direct sun
     L.sunPow *= clear
@@ -1573,6 +1761,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     if (Math.abs(h - hours) < 1e-4) return
     hours = ((h % 24) + 24) % 24
     L = lighting(hours, season.doy)
+    if (night) L = nightfall(L, hours)
     skyDirty = true
   }
 
@@ -1593,6 +1782,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
       const ref = photos.meta.land.refZenith
       const direct = L.sunPow * smooth(-2, 25, L.altDeg) * 0.45
       landLight = zen.map((v, i) => 0.6 * Math.min(1.3, v / ref[i]) + direct * L.sunCol[i] + 0.2 * L.moonPow * [0.55, 0.68, 1][i])
+      if (L.dark) landLight = landLight.map((v, i) => v + ([0.0128, 0.0206, 0.0368][i] - v) * L.dark)
       skyZenith = 0.2126 * zen[0] + 0.7152 * zen[1] + 0.0722 * zen[2]
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -1610,6 +1800,9 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     gl.uniform2fv(u.uWind, wind)
     gl.uniform1f(u.uCloudSeed, seed * 13.7)
     gl.uniform1f(u.uPhotoOn, photos ? 1 : 0)
+    gl.uniform4f(u.uNight4, L.dark ?? 0, L.stars ?? 0, trail, night ? Math.max(1e-4, (2 * cam.tanV) / cam.port[3]) : 0)
+    gl.activeTexture(gl.TEXTURE0 + 10); gl.bindTexture(gl.TEXTURE_2D, milky || null); gl.uniform1i(u.uMilky, 10)
+    gl.activeTexture(gl.TEXTURE0 + 11); gl.bindTexture(gl.TEXTURE_2D, crisp || null); gl.uniform1i(u.uLandN, 11)
     if (!photos) return null
     const blend = blendAt(photos.timeline, hours)
     gl.uniform4f(u.uRange, blend.a.lo, blend.a.hi, blend.b.lo, blend.b.hi)
@@ -1622,6 +1815,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     return blend
   }
 
+  let trail = 0, starsWas = null
   let cur = 0
   function stepSim(n) {
     const p = progs.sim, u = U.sim
@@ -1676,7 +1870,12 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
       frameTimes = 0; frameCount = 0
     }
     const w = canvas.clientWidth, h = canvas.clientHeight
-    if (camera) look(w, h)
+    if (camera) { look(w, h); if (peek() !== near) resize() }
+    // 时间快走时星星拖出一小段光迹
+    const moved = night && starsWas !== null ? L.stars - starsWas : 0, lap = (2 * Math.PI) / 3
+    const turned = Math.abs(moved - lap * Math.round(moved / lap)) / Math.max(dt, 1 / 120)
+    starsWas = L.stars ?? null
+    trail = turned > 0.08 && turned < 4 ? Math.min(0.09, (turned - 0.08) * 0.05) : 0
     if (skyDirty || t - lastSky > 0.25) renderSky(t)
 
     if (t < simAwakeUntil || splats.length) {
@@ -1719,17 +1918,17 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     gl.uniform1f(u.uNight, L.night)
     gl.uniform1f(u.uDay, L.daylight)
     gl.uniform1f(u.uSunset, L.sunset)
-    gl.uniform1f(u.uStars, L.night * (1 - 0.5 * L.moonPow / 0.05))
+    gl.uniform1f(u.uStars, L.night * (1 - 0.5 * L.moonPow / 0.05) * (1 - (L.dark ?? 0)))
     // eye adaptation: dusk and night are lifted toward a readable, moonlit look (the original brightens nights ~6×)
     const adapt = photos ? Math.min(10, Math.max(1, Math.pow(0.15 / skyZenith, 0.47))) : 1 + L.night * 5
-    gl.uniform1f(u.uExposure, 0.78 * adapt)
+    gl.uniform1f(u.uExposure, L.dark ? Math.exp(Math.log(0.78 * adapt) * (1 - L.dark) + Math.log(NIGHT_EXPOSURE) * L.dark) * (1 + 2.1 * L.dark * (1 - L.dark)) : 0.78 * adapt)
     gl.uniform1f(u.uSeed, seed)
     gl.uniform1f(u.uDepth, V.depth)
     gl.uniform1f(u.uClarity, V.clarity * 0.5 + L.clarity * 0.5)
     gl.uniform1f(u.uSimOn, t < simAwakeUntil + 4 ? 1 : 0)
     gl.uniform1f(u.uSimScale, 9)
     gl.uniform4fv(u.uSeason, season.weights)
-    gl.uniform4f(u.uWeather, season.rain, season.snow, season.petalsFloat, season.leavesFloat)
+    gl.uniform4f(u.uWeather, season.rain * (1 - 0.6 * (L.dark ?? 0)), season.snow, season.petalsFloat, season.leavesFloat)
     gl.uniform2fv(u.uDrift, drift)
     gl.uniform1f(u.uLandOn, photos ? 1 : 0)
     if (photos) {
@@ -1751,7 +1950,8 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
 
   const PART_COUNTS = [1400, 2800, 380, 170] // rain, snow, petals, leaves at full strength
   function drawWeather() {
-    const amounts = [season.rain, season.snow, season.petals, season.leaves]
+    const clear = 1 - 0.75 * (L.dark ?? 0) // 夜里云薄，雨雪也稀
+    const amounts = [season.rain * clear, season.snow * clear, season.petals, season.leaves]
     if (amounts.every((a) => a < 0.01)) return
     const p = progs.part, u = U.part
     gl.useProgram(p)
@@ -1765,6 +1965,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     const light = Math.min(1, 0.12 + 0.85 * L.daylight * (1 - 0.35 * season.overcast) + 0.25 * L.night * L.moonPow / 0.05)
     const warm = L.sunset * 0.25
     const tint = [light * (1 + warm * 0.3), light, light * (1 - warm * 0.4)]
+    if (L.dark) [0.5, 0.62, 0.82].forEach((v, i) => { tint[i] += (v - tint[i]) * L.dark })
     gl.uniform3fv(u.uCol, [0.72, 0.78, 0.86, 0.96, 0.98, 1, 1, 1, 1, 1, 1, 1].map((v, i) => v * tint[i % 3]))
     amounts.forEach((a, kind) => {
       const n = Math.round(PART_COUNTS[kind] * a)
@@ -1792,6 +1993,18 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     worldAt, project, tap, drag, press,
     isIce: ice.isIce, setIceEnabled: ice.enable,
     start, stop, step,
+    flow(h) { wind[0] += h * 0.05; wind[1] += h * 0.012 }, // 时间快走 h 小时，云也走这么久
+    // 桌前看不清水底，先用 2K 的石头；到了湖边再换成 4K 的
+    async sharpen(busy) {
+      if (small || fine) return
+      fine = true
+      try {
+        const [a, b] = await Promise.all([loadTexture(gl, 'assets/bed.webp', true, aniso, busy), loadTexture(gl, 'assets/bed_nor.webp', false, aniso, busy)])
+        gl.deleteTexture(bed); gl.deleteTexture(bedN); bed = a; bedN = b
+      } catch { fine = false } finally { letGo() }
+    },
+    // 立刻画一帧，趁还没清掉抄到 ctx 上
+    copy(ctx) { const r = running, id = raf; running = false; frame(); running = r; raf = id; ctx.drawImage(canvas, 0, 0, ctx.canvas.width, ctx.canvas.height) },
     calm() { breezeNow = L.breeze }, // 刚接上时风直接是这一季的，不从正午的大风慢慢落下来
     get camera() { return cam },
   }
