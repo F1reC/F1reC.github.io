@@ -105,7 +105,12 @@ export function createSound(onmusic = () => {}) {
       src.buffer = cord; src.playbackRate.value = 0.978 + Math.random() * 0.044; g.gain.value = release ? 0.3 : 0.8
       src.connect(g).connect(out); src.start(0, ((lamp ? 0 : 3) + (release ? 6 : 0) + v) * 0.24, 0.24)
     },
-    enter(s) { space = s; mix() },
+    tick() { shot('sfx/tick.mp3', 0.09) }, // 用手拨时间时的一格
+    enter(s) {
+      space = s; mix()
+      // 到了湖边，一年里要用的声音都先备好，换季时不用现下
+      if (s === 'lake') setTimeout(() => { if (audible()) for (const f of [...Object.values(BEDS), 'tick']) load(`sfx/${f}.mp3`); if (audible()) for (const u of [...DROPS, ...SWISHES, ...BOWLS]) load(u) }, 1500)
+    },
     water(v) { on = v; mix() },
     season(s, chime) { state = s; mix(); if (chime) shot(nextBowl(), 0.32, { lowpass: 4500, pan: 0.25 }) },
     splash(near, { strength = 1, x = 0, ice = false } = {}) {

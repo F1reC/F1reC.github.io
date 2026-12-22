@@ -154,9 +154,9 @@ export function createCord({ canvas: cv, hot, flash, stage, calm, toggle, sound,
     isDay = toggle(); sound.pull(!isDay, false)
     try { navigator.vibrate?.(13) } catch {}
   }
-  function light(v) {
-    // 灯丝一下冲亮，再落回来稳住
-    if (v < day && day === 1 && !calm) { flash.getAnimations().forEach((a) => a.cancel()); flash.animate([{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: .12, offset: .46 }, { opacity: .3, offset: .6 }, { opacity: 0 }], { duration: 330, easing: 'linear' }) }
+  function light(v, pulled) {
+    // 拉亮的那一下，灯丝冲亮再落回来稳住；天自己慢慢黑下来的时候不闪
+    if (pulled && v < .5 && day >= .5 && !calm) { flash.getAnimations().forEach((a) => a.cancel()); flash.animate([{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: .12, offset: .46 }, { opacity: .3, offset: .6 }, { opacity: 0 }], { duration: 330, easing: 'linear' }) }
     day = v; if (!raf) draw()
   }
 

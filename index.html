@@ -24,25 +24,25 @@
         const d = new Date(), doy = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5)
         const p = (((doy - 69) / 365) % 1 + 1) % 1, i = Math.floor(p * 4) % 4, h = document.documentElement
         const tall = innerWidth / innerHeight < .8, s = location.hash.slice(1), k = tall ? '-phone' : ''
-        window.__today = p
         h.dataset.season = i
         h.dataset.space = /^(lake|toys|story)$/.test(s) ? s : 'desk'
         h.classList.add('js'); h.classList.toggle('phone', tall)
-        // 风景直接开始下，交给 lake.js 接着用（Safari 不认 fetch 的预加载，会下两遍）
-        const url = new URL(`lake/art/${['spring', 'summer', 'autumn', 'winter'][i]}-night${k}.webp`, document.baseURI).href
-        window.__sky = { url, blob: fetch(url, { priority: 'high' }).then((r) => r.ok ? r.blob() : null).catch(() => null) }
-        document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: `lake/art/table-night${k}.webp` }))
+        // 首屏就两张图：窗外的湖、夜里的桌子。引擎和石头贴图等它们出来以后再下
+        const at = s === 'lake' || s === 'toys' ? 'lake' : 'desk'
+        for (const u of [`assets/poster/${['spring', 'summer', 'autumn', 'winter'][i]}-night${k}-${at}.webp`, `assets/desk/night${k}.webp`]) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: u, fetchPriority: 'high' }))
       })()
     </script>
-    <noscript><style>html, body { height: auto; overflow: visible } #stage { position: static; overflow: visible; container-type: normal; padding: var(--m) } #view { position: fixed; background: url(lake/poster/winter-night-desk.webp) 60% 80% / cover !important } .dim { position: fixed; opacity: .76 } .space, .space * { position: static !important; opacity: 1 !important; visibility: visible !important } .space { position: relative !important; z-index: 1; margin-bottom: 3em } #desk::before { display: none } .name { margin: 0 0 .4em } .prod { margin: 2em 0 } .desc { width: auto; height: auto; clip-path: none; white-space: normal; display: block; line-height: 1.7; font-size: var(--S) } .doors, #toys .row { display: flex; flex-wrap: wrap; gap: 1.5em 2.5em; padding: 0 } .big, .toy { display: block; margin: 1em 0 } .hits, .obj, #lake, #rig, .veil, .flash, .music, [data-go=lake], [data-go=desk], [data-go=toys], [data-go=story] { display: none !important } @media (max-aspect-ratio: 4/5) { #view { background-image: url(lake/poster/winter-night-phone-desk.webp) !important; background-position: 60% 30% !important } }</style></noscript>
+    <noscript><style>html, body { height: auto; overflow: visible } #stage { position: static; overflow: visible; container-type: normal; padding: var(--m) } #view { position: fixed; background: url(assets/desk/night.webp) 60% 80% / cover, url(assets/poster/winter-night-desk.webp) 60% 80% / cover !important } .dim { position: fixed; opacity: .76 } .space, .space * { position: static !important; opacity: 1 !important; visibility: visible !important } .space { position: relative !important; z-index: 1; margin-bottom: 3em } #desk::before { display: none } .name { margin: 0 0 .4em } .prod { margin: 2em 0 } .desc { width: auto; height: auto; clip-path: none; white-space: normal; display: block; line-height: 1.7; font-size: var(--S) } .doors, #toys .row { display: flex; flex-wrap: wrap; gap: 1.5em 2.5em; padding: 0 } .big, .toy { display: block; margin: 1em 0 } .hits, .obj, #lake, #rig, .veil, .flash, .music, [data-go=lake], [data-go=desk], [data-go=toys], [data-go=story] { display: none !important } @media (max-aspect-ratio: 4/5) { #view { background-image: url(assets/desk/night-phone.webp), url(assets/poster/winter-night-phone-desk.webp) !important; background-position: 60% 30% !important } }</style></noscript>
     <link rel="modulepreload" href="app.js" />
     <link rel="modulepreload" href="seasons.js" />
     <link rel="modulepreload" href="cord.js" />
-    <link rel="modulepreload" href="lake/lake.js" />
+    <link rel="modulepreload" href="clock.js" />
+    <link rel="modulepreload" href="scene.js" />
+    <link rel="modulepreload" href="lake.js" />
   </head>
   <body>
     <div id="stage">
-      <!-- 风景、水、桌子：lake/lake.js；灯绳：cord.js，跟着桌子一起走 -->
+      <!-- 湖和桌子：scene.js（湖的引擎是 lake.js）；灯绳：cord.js，跟着桌子一起走 -->
       <div id="view" aria-hidden="true"></div>
       <div id="rig" aria-hidden="true"><canvas class="pull"></canvas></div>
       <div class="flash" aria-hidden="true"></div>
@@ -80,7 +80,7 @@
           <button type="button" class="big" data-p="0.125">春</button>
           <button type="button" class="big" data-p="0.375">夏</button>
           <button type="button" class="big" data-p="0.625">秋</button>
-          <button type="button" class="big" data-p="0.875">冬</button>
+          <button type="button" class="big" data-p="0.88">冬</button>
         </div>
         <p class="say" aria-live="polite"></p>
         <div class="doors"><button type="button" class="go music" data-music aria-pressed="false">音乐</button><a class="go" href="./" data-go="desk">回到桌前</a></div>

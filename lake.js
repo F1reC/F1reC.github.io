@@ -1,4 +1,6 @@
 // WebGL2 lake: procedural atmosphere + analytic waves + interactive ripple sim over a refracted pebble bed.
+// 引擎是 Seasons Lake（MIT，见 assets/来源.md），着色器、调色、波浪、天气、光都没动。
+// 本站加的只有这几样：camera（镜头参数和桌子挡住的那条线）、beforeFrame、start / stop / step / calm（暂停、补一帧、开场的风）、onlost；作品面板的玻璃那段去掉了。
 
 const DEG = Math.PI / 180
 
@@ -174,6 +176,144 @@ void main(){
   }
   o = vec4(clamp(h, -.98, .98), clamp(v, -.98, .98), 0, 1);
 }`
+
+// --- LAKE ICE 1/3. The ordinary program compiles with every ICE block removed.
+// q indexes a perspective atlas attached to the water plane (never to screen pixels).
+// Equally spaced rows in q.y represent reciprocal depth, right up to the shore.
+const ICE_FS = `
+#ifdef ICE
+uniform sampler2D uIceMap, uIceGrain, uIceCuts;
+uniform vec4 uIce;       // freeze front, thaw front, dusting, thickness
+uniform vec2 uIceScale;  // atlas x / z and 1 / z
+uniform vec4 uBreak[4];  // recent hits in q, age, seed
+uniform int uBreaks;
+
+vec2 iceProject(vec2 p) {
+  return vec2(.5,0.) + vec2(p.x,1.) * uIceScale / max(.001,p.y);
+}
+// Interpolate the order map explicitly. Hardware samplers can round weights
+// to 8 bits, enough to disagree with the CPU on a narrow, moving shoreline.
+vec4 iceMap(vec2 q) {
+  ivec2 size = textureSize(uIceMap,0);
+  vec2 xy = clamp(q*vec2(size)-.5,vec2(0.),vec2(size-1));
+  ivec2 a = ivec2(xy), b = min(a+1,size-1);
+  vec2 t = fract(xy);
+  return mix(mix(texelFetch(uIceMap,a,0),texelFetch(uIceMap,ivec2(b.x,a.y),0),t.x),
+             mix(texelFetch(uIceMap,ivec2(a.x,b.y),0),texelFetch(uIceMap,b,0),t.x),t.y);
+}
+vec2 iceDrift(vec2 q) {
+  if (uIce.y <= 0.) return q;
+  // Smooth drift follows the advancing thaw. Neighbouring fragments part as the
+  // cut between them widens. Warp the material and the silhouette together.
+  vec2 flow = iceMap(q).ba - .5;
+  return q - (vec2(.025,-.014) + flow * vec2(.081,.096)) * (uIce.y * q.y);
+}
+float iceCover(vec2 q, out float edge) {
+  if (uIce.x >= 1. && uIce.y <= 0.) { edge = 0.; return 1.; }
+  // Share 16-bit freeze/thaw thresholds with hit testing at 50% coverage.
+  vec2 order = floor(iceMap(q).rg*65535.+.5)/65535.;
+  float d = min(uIce.x-order.r, order.g-uIce.y);
+  float limit = clamp(1.-uIce.x+uIce.y+.007,.007,.16);
+  limit = min(limit, max(.005,min(uIce.x,1.-uIce.y)-.03));
+  float w = clamp(fwidth(d)*.72,.005,limit);
+  edge = (1.-smoothstep(-w*.2,.037+.12*uIce.y+1.9*w,d)) * smoothstep(-w,w,d);
+  return smoothstep(-w,w,d);
+}
+
+// A handful of irregular radial hairlines. Distance in the projected atlas
+// keeps them legible at grazing incidence. No ripple source is deposited.
+float iceImpact(vec2 q) {
+  float f = 0.;
+  vec2 pixel = fwidth(q)*vec2(2.4,1.);
+  for(int i=0;i<4;i++){
+    if(i>=uBreaks) break;
+    vec4 b = uBreak[i];
+    vec2 d = (q-b.xy)*vec2(2.4,1.) / (.11 + .24*b.y);
+    float r = length(d);
+    if(r>.74) continue;
+    float a = atan(d.y,d.x)+b.w;
+    float sector = floor(a * (5./(2.*PI))+.5);
+    float k = mod(sector,5.)+b.w*7.;
+    float phi = sector*(2.*PI/5.) - b.w + (hash1(k)-.5)*.8;
+    vec2 axis=vec2(cos(phi),sin(phi));
+    float s = dot(axis,d);
+    float l = (.24+.42*hash1(k+4.1))*smoothstep(0.,.21,b.z);
+    float y = dot(vec2(-axis.y,axis.x),d);
+    y += min(r,.05)*(.54*(noise1(s*18.+k)-.5)+.15*(noise1(s*74.+k)-.5));
+    float w = max(.0016,.74*dot(abs(axis.yx),pixel)/(.11+.24*b.y));
+    float fade = (1.-smoothstep(.42*l+.0001,l+.0002,s))*(1.-smoothstep(1.,4.2,b.z));
+    f += (1.-smoothstep(0.,w+.0016,abs(y))) * fade * step(0.,s);
+  }
+  return min(f,1.);
+}
+
+struct Ice {
+  float cover, edge, wall, drift, powder, flecks, grain, mark;
+  vec2 slope;
+  vec3 cuts;
+};
+Ice iceSurface(vec2 p) {
+  Ice s;
+  vec2 q = iceDrift(iceProject(p));
+  s.cover = iceCover(q,s.edge);
+  s.wall = 0.;
+  if(uIce.y>0.){
+    // The water-facing lip of a detached sheet occupies part of its footprint.
+    float dz = (.001+.007*q.y*q.y) * uIce.w;
+    float lower = iceMap(q+vec2(0.,dz)).g - uIce.y;
+    float aa = max(.012,fwidth(lower));
+    s.wall = 1.-smoothstep(-aa,aa,lower);
+  }
+  vec2 m = vec2((q.x-.5)/uIceScale.x,1.) * (uIceScale.y/(q.y+.135*exp(-3.*q.y)));
+  // Independent warped scales of snow blowing across the lake. Texture mips
+  // integrate fine flakes and fissures as their footprints become subpixel.
+  vec2 wind = mat2(.96,-.28,.28,.96)*m;
+  vec4 body = texture(uIceGrain,m*.071);
+  vec4 dust = texture(uIceGrain,wind*vec2(.16,.47)+.099*body.rg);
+  vec4 grit = texture(uIceGrain,wind*vec2(.84,1.92)+vec2(.24,.66));
+  vec4 sand = texture(uIceGrain,m*1.16+.71);
+  vec4 crystals = texture(uIceGrain,q*vec2(6.3,2.6));
+  s.grain = mix(crystals.b,sand.b,.36)-.5;
+  float farBank = 1.-smoothstep(.0,.16,q.y);
+  float drifts = .43*body.r+.23*dust.g+.12*dust.r+.086*grit.g+.078*sand.g+.056*crystals.r+.087*s.grain;
+  drifts += .045*farBank + .034*smoothstep(.24,.41,abs(q.x-.5));
+  s.drift = smoothstep(.48,.72,drifts);
+  float line = .729-.119*uIce.z;
+  s.powder = uIce.z*(mix(.12*s.drift+.88*smoothstep(line-.037,line+.059,drifts),.085+.13*body.g+.068*s.grain+.055*crystals.r,farBank));
+  s.flecks = max(0.,sand.a*.92+grit.a*.39+crystals.a*.66) * (.48+1.74*s.drift);
+  float detail = smoothstep(.007,.072,q.y);
+  s.slope = ((body.rg-.5)*.0063 + (dust.rg-.5)*.0031 + (grit.rg-.5)*.0015 + (crystals.rg-.5)*.0022) * detail;
+  s.cuts = texture(uIceCuts,q).rgb * detail;
+  s.mark = iceImpact(iceProject(p));
+  return s;
+}
+
+vec3 iceLight(Ice s, vec3 col, vec3 light, vec3 scatter) {
+  float thick = uIce.w;
+  float facets = s.cuts.g, vein = s.cuts.r, shadow = s.cuts.b;
+  // Keep the optical path through the actual pebbles. Diffuse light enters
+  // thin cuts from above and scatters on the oblique fracture faces below.
+  vec3 snow = (mix(light,uLandLight*.46,.47)+uMoonCol*uMoonPow*.37)*vec3(.89,.94,1.);
+  snow = max(snow,scatter.g*vec3(3.15,3.49,4.08));
+  vec3 deep = mix(col*vec3(.66,.74,.78),col,.31*(1.-thick));
+  float rot = smoothstep(0.,.46,uIce.y);
+  deep += snow*(.019+.061*s.drift+.017*s.grain)*rot;
+  deep *= 1. + .105*s.grain - (.73+.15*s.grain)*shadow*thick;
+  deep += snow*(.004+.023*s.drift)*thick;
+  deep += snow*vec3(.53,.79,.88)*facets*(.10+.43*thick)*(.91+1.19*s.grain);
+  deep = mix(deep,snow,clamp((vein*(.92+.56*s.grain)+s.flecks*.77)*(.25+.75*thick),0.,.88));
+  float dust = clamp(s.powder*(.93+.4*s.grain)+.26*vein*s.powder,0.,1.);
+  deep = mix(deep,snow*(.69+.19*s.drift+.15*s.grain),dust);
+  deep = mix(deep,snow,(.16+.12*uIce.y)*s.edge*(.35+.67*s.grain+.59*s.drift));
+  deep = mix(deep,deep*.39+snow*vec3(.19,.24,.25)*(.71+s.grain),s.wall);
+  if(s.mark>0.) {
+    vec3 mark = mix(snow,deep*.22,smoothstep(.30,.64,deep.g/max(.0001,snow.g)));
+    deep = mix(deep,mark,.86*s.mark);
+  }
+  return mix(col,deep,s.cover);
+}
+#endif
+`
 
 const WATER_FS = COMMON + `
 in vec2 vUv; out vec4 o;
@@ -424,6 +564,7 @@ float fresnel(float ci){
   float rs = (ci - n*ct) / (ci + n*ct), rp = (n*ci - ct) / (n*ci + ct);
   return .5*(rs*rs + rp*rp);
 }
+${ICE_FS}
 vec3 aces(vec3 c){ return clamp((c*(2.51*c + .03)) / (c*(2.43*c + .59) + .14), 0., 1.); }
 
 void main(){
@@ -441,7 +582,17 @@ void main(){
     float fp = t * uPixAng / sqrt(max(-rd.y, .02));
     float sv;
     float rough;
+#ifdef ICE
+    Ice sheet = iceSurface(p);
+    vec2 g = vec2(0.);
+    sv = 0.; rough = 0.;
+    if (sheet.cover < 1.) g = waveGrad(p, fp, sv, rough).xy;
+    g = mix(g, sheet.slope, sheet.cover);
+    sv = mix(sv, .0000027 + .000010*sheet.drift + .000035*sheet.powder, sheet.cover);
+    rough *= 1. - sheet.cover;
+#else
     vec2 g = waveGrad(p, fp, sv, rough).xy;
+#endif
     vec3 n = normalize(vec3(-g.x, 1., -g.y));
     vec3 v = -rd;
     float nv = max(dot(n, v), 1e-3);
@@ -543,8 +694,15 @@ void main(){
     col += road * ggx(nh, a2) * fresnel(max(dot(h, v), 0.)) / (4.*nv) * nl * (.055 + .82*uSunset) * 2.2 * step(uMoonPow, uSunPow) * mix(.08, 1., rough); // glassy patches mirror a sharp sun, not a broad road
 
     vec3 lit = Lc * (max(dot(n, L), 0.) * .9 + .35) + amb * 2.2; // thin leaves glow when the low sun shines through
+#ifdef ICE
+    if (sheet.cover < 1.) {
+#endif
     if(uWeather.w > .01){ vec4 f = floater(p, g, fp, .9, uWeather.w * .5, .075, false); col = mix(col, f.rgb * lit, f.a); }
     if(uWeather.z > .01){ vec4 f = floater(p, g, fp, .3, uWeather.z * .45, .02, true); col = mix(col, f.rgb * lit, f.a); }
+#ifdef ICE
+    }
+    col = iceLight(sheet,col,amb*1.92+Lc*(.14+.39*max(0.,L.y)),scat);
+#endif
   }
   col *= uExposure;
   col = aces(col);
@@ -614,32 +772,6 @@ void main(){
 }`
 
 // ---------------------------------------------------------------- GL helpers
-
-// Glass: while the works panel is open, the lake is drawn to a texture first and this pass copies it to the
-// screen, bending a thin ring along the panel's edge inward like the bevel of thick glass. Everything else,
-// including the panel's centre, is copied straight through; the DOM panel (text, thumbnails) sits on top untouched.
-const GLASS_FS = `#version 300 es
-precision highp float;
-uniform sampler2D uScene;
-uniform vec2 uRes;
-uniform vec4 uRect;   // panel x, y, w, h in canvas pixels, y from the top
-uniform vec3 uShape;  // corner radius, ring width, max inward shift (canvas pixels)
-uniform float uAmount;
-out vec4 o;
-float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
-void main() {
-  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec2 p = px - (uRect.xy + uRect.zw * .5), b = uRect.zw * .5;
-  float r = uShape.x, band = uShape.y;
-  float d = sdBox(p, b, r);
-  vec2 src = px;
-  if (d < 0. && d > -band) {
-    vec2 n = normalize(vec2(sdBox(p + vec2(1, 0), b, r) - sdBox(p - vec2(1, 0), b, r), sdBox(p + vec2(0, 1), b, r) - sdBox(p - vec2(0, 1), b, r)) + 1e-6);
-    float t = 1. + d / band;              // 1 at the very edge, 0 where the ring ends
-    src -= n * (t * t) * uShape.z * uAmount;
-  }
-  o = texture(uScene, vec2(src.x, uRes.y - src.y) / uRes);
-}`
 
 function compile(gl, fs, vs = VS) {
   const p = gl.createProgram()
@@ -838,9 +970,385 @@ function makeWaves() {
   return { w, w2 }
 }
 
+// --- LAKE ICE 2/3. Seeded, procedural maps. No downloaded ice imagery.
+// Value noise on a torus, sampled with the same bilinear convention as WebGL.
+function iceSample(data, w, h, u, v, k, repeat = false) {
+  const x = u * w - 0.5,
+    y = v * h - 0.5,
+    i = Math.floor(x),
+    j = Math.floor(y)
+  const wrap = (n, size) => (repeat ? n & (size - 1) : Math.max(0, Math.min(size - 1, n)))
+  const a = wrap(i, w) * 4 + k,
+    b = wrap(i + 1, w) * 4 + k
+  const c = wrap(j, h) * 4 * w,
+    d = wrap(j + 1, h) * 4 * w
+  const l = data[a + c] + (data[b + c] - data[a + c]) * (x - i)
+  const r = data[a + d] + (data[b + d] - data[a + d]) * (x - i)
+  return (l + (r - l) * (y - j)) / 255
+}
+
+function iceNoise() {
+  const rnd = mulberry(9047),
+    n = 512,
+    data = new Uint8Array(n * n * 4)
+  for (let k = 0; k < 2; k++) {
+    const field = new Float32Array(n * n)
+    let amp = 0.68
+    for (let size = 4 << k; size <= n; size *= 2) {
+      const table = Float32Array.from({ length: size * size }, () => rnd() - 0.5)
+      const b = size - 1
+      for (let y = 0, i = 0; y < n; y++) {
+        const t = (y * size) / n,
+          row = Math.floor(t),
+          v = smooth(0, 1, t - row)
+        const lo = row * size,
+          hi = ((row + 1) & b) * size
+        for (let x = 0; x < n; x++, i++) {
+          const s = (x * size) / n,
+            l = Math.floor(s),
+            r = (l + 1) & b,
+            u = smooth(0, 1, s - l)
+          const a = table[lo + l] + (table[lo + r] - table[lo + l]) * u
+          const c = table[hi + l] + (table[hi + r] - table[hi + l]) * u
+          field[i] += amp * (a + (c - a) * v)
+        }
+      }
+      amp *= 0.59
+    }
+    for (let i = 0; i < field.length; i++) data[4 * i + k] = Math.min(255, Math.max(0, 128 + field[i] * 255))
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    data[i + 2] = rnd() * 256
+    data[i + 3] = rnd() > 0.989 ? 90 + 165 * rnd() : 0
+  }
+  return data
+}
+
+// A lake first opens along long stress fractures. Split a convex sheet along
+// successively shorter chords. Each daughter sheet has its own melt rate.
+function iceBreakup(poly, rnd, depth = 0) {
+  const x = poly.map((p) => p[0]),
+    y = poly.map((p) => p[1])
+  const w = Math.max(...x) - Math.min(...x),
+    h = Math.max(...y) - Math.min(...y)
+  if ((w * h < 0.052 + 0.132 * rnd() && depth > 3) || depth > 11) return { rate: rnd() }
+  const a = (w > h ? 0 : Math.PI / 2) + (rnd() - 0.5) * 1.54
+  const nx = Math.cos(a),
+    ny = Math.sin(a)
+  const dots = poly.map(([x, y]) => x * nx + y * ny)
+  const c = Math.min(...dots) + (Math.max(...dots) - Math.min(...dots)) * (0.24 + 0.52 * rnd())
+  const sides = [[], []]
+  poly.forEach((p, i) => {
+    const j = (i + 1) % poly.length,
+      q = poly[j],
+      d = dots[i] - c,
+      e = dots[j] - c
+    sides[+(d > 0)].push(p)
+    if (d * e < 0) {
+      const t = d / (d - e),
+        cut = [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]
+      sides[0].push(cut)
+      sides[1].push(cut)
+    }
+  })
+  return { nx, ny, c, children: sides.map((side) => iceBreakup(side, rnd, depth + 1)) }
+}
+
+function iceOrders(noise) {
+  const w = 1024,
+    h = 512,
+    data = new Uint8Array(w * h * 4)
+  const tree = iceBreakup(
+    [
+      [0, 0],
+      [1.34, 0],
+      [1.34, 1.83],
+      [0, 1.83],
+    ],
+    mulberry(1882),
+  )
+  const field = (x, y, k = 0) => iceSample(noise, 512, 512, x, y, k, true) - 0.5
+  const order = (x) => {
+    const end = Math.min(x, 1 - x)
+    const eased = end < 0.18 ? 0.036 + 0.144 * Math.exp((end - 0.18) / 0.144) : end
+    return Math.round((x > 0.5 ? 1 - eased : eased) * 255)
+  }
+  for (let j = 0, i = 0; j < h; j++)
+    for (let a = 0; a < w; a++, i += 4) {
+      const x = (a + 0.5) / w,
+        y = (j + 0.5) / h
+      const swell = field(x * 1.31, y * 0.87),
+        cross = field(x * 0.93, y * 0.73, 1)
+      const haze = field(x * 3.4, y * 5.2, 1),
+        grain = field(x * 7.5, y * 12)
+      const shore = Math.abs(x - 0.51) * 2.44
+      const shallow = smooth(0.45, 1.07, y)
+      const bank = 1 - smooth(0.004, 0.215, y)
+      const freeze =
+        0.88 - 0.64 * shallow - 0.73 * bank - 0.27 * shore * shore + 0.48 * swell + 0.32 * cross + 0.2 * haze + 0.08 * grain
+      const sx = 1.34 * x + 0.033 * cross + 0.014 * grain + 0.014 * haze,
+        sy = 2.04 * (Math.sqrt(y + 0.014) - 0.118) + 0.048 * swell + 0.022 * haze + 0.023 * grain
+      let node = tree,
+        distance = 2
+      while (node.children) {
+        const d = sx * node.nx + sy * node.ny - node.c
+        distance = Math.min(distance, Math.abs(d))
+        node = node.children[+(d > 0)]
+      }
+      const thaw =
+        0.19 +
+        0.54 * node.rate +
+        0.22 * shallow +
+        0.086 * bank +
+        0.27 * swell +
+        0.19 * haze +
+        0.096 * grain -
+        0.2 * Math.exp(-distance * 68) -
+        0.28 * Math.exp(-distance * 184) +
+        0.1 * smooth(0, 0.12, distance)
+      data[i] = order(freeze)
+      data[i + 1] = order(thaw)
+      data[i + 2] = (swell + 0.5) * 255
+      data[i + 3] = (cross + 0.5) * 255
+    }
+  return { data, w, h }
+}
+
+// Fracture atlas. R stores the frosted lip, G light refracted into the fault,
+// B the dark cut face. A plunging fracture projects its lower edge a few
+// centimetres away from the surface rim, narrowing with distance.
+function iceFractures(small) {
+  const canvas = document.createElement('canvas'),
+    rnd = mulberry(523)
+  const w = (canvas.width = small ? 2048 : 4096),
+    h = (canvas.height = small ? 768 : 1536)
+  const ctx = canvas.getContext('2d', { alpha: false })
+  ctx.scale(w / 4096, h / 1536)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, 4096, 1536)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  function stroke(points, width, color, a) {
+    ctx.beginPath()
+    for (const [x, y] of points) ctx.lineTo(x, y)
+    ctx.lineWidth = width
+    ctx.strokeStyle = color
+    ctx.globalAlpha = Math.min(1, a)
+    ctx.stroke()
+  }
+  function fault(x0, y0, x1, y1, width, depth, glow, branch = true) {
+    let pts = [
+      [x0 * 4096, y0 * 1536],
+      [x1 * 4096, y1 * 1536],
+    ]
+    const length = Math.hypot((x1 - x0) * 4096, (y1 - y0) * 1536)
+    const steps = Math.min(10, Math.ceil(Math.log2(length / 4)))
+    for (let k = 0; k < steps; k++) {
+      const line = [pts[0]]
+      for (let i = 1; i < pts.length; i++) {
+        const [x, y] = pts[i - 1],
+          [u, v] = pts[i],
+          t = 0.39 + 0.22 * rnd(),
+          b = (rnd() - 0.5) * (0.055 + 0.015 * k)
+        line.push([x + (u - x) * t + (v - y) * b, y + (v - y) * t - (u - x) * b], pts[i])
+      }
+      pts = line
+    }
+    const tilt = (rnd() - 0.5) * 0.96,
+      side = rnd() < 0.5
+    const foot = pts.map(([x, y], i) => {
+      const v = y / 1536,
+        t = i / pts.length
+      const drop = depth * v * v * (0.7 + 0.17 * Math.sin(t * 22) + 0.08 * rnd() + 0.15 * Math.sin(t * 9))
+      return [x + drop * tilt, y + drop]
+    })
+    const tint = side ? '#0024ff' : '#00bb1a'
+    const chips = mulberry(451 + Math.floor(1024 * length))
+    stroke(pts, Math.max(0.76, width * 0.56), '#ff6012', glow * 0.24)
+    for (let i = 1; i < pts.length; i++) {
+      const t = i / pts.length
+      const f = 0.56 + 0.22 * Math.sin(t * 26) + 0.18 * Math.cos(t * 81) + 0.22 * rnd()
+      const taper = Math.min(1, 5 * t, 7 * (1 - t) + 0.08)
+      const a = pts[i - 1],
+        b = pts[i],
+        c = foot[i - 1],
+        d = foot[i]
+      if (depth > 1) {
+        ctx.beginPath()
+        for (const p of [a, b, d, c]) ctx.lineTo(...p)
+        ctx.fillStyle = tint
+        ctx.globalAlpha = f * taper * 0.86
+        ctx.fill()
+        stroke([c, d], 1.25, '#00c6cc', 0.65 * f * taper)
+        if (depth > 30 && chips() < 0.29) {
+          const t = chips(),
+            x = a[0] + (c[0] - a[0]) * t,
+            y = a[1] + (c[1] - a[1]) * t
+          for (let j = 0; j < 7; j++) {
+            ctx.globalAlpha = chips() * 0.48
+            ctx.fillStyle = '#b7e933'
+            ctx.fillRect(x + (chips() - 0.5) * 9, y + (chips() - 0.5) * 6, 0.6 + 2 * chips(), 0.4 + chips())
+          }
+        }
+        if (rnd() > 0.64) stroke([a, c], 0.65, '#00897b', rnd() * 0.44 * taper)
+      }
+      const hot = f * taper * glow
+      stroke([a, b], Math.max(0.7, width * (0.56 + 0.46 * f) * taper), '#ff480a', hot)
+      if (width > 1.8) {
+        stroke([a, b], width * 2.6, '#aa9200', hot * 0.11)
+        if (rnd() < 0.36) stroke([a, b], 0.75, '#ff9600', hot * 0.44)
+      }
+    }
+    if (branch && width > 1) {
+      const count = Math.floor(2 + rnd() * 6)
+      for (let j = 0; j < count; j++) {
+        const i = Math.floor((0.08 + 0.82 * rnd()) * pts.length),
+          [x, y] = pts[i]
+        const dir = Math.atan2(y1 - y0, (x1 - x0) * 2.4) + (rnd() > 0.5 ? 1 : -1) * (0.24 + rnd() * 1.3)
+        const len = (0.015 + 0.18 * rnd() ** 2) * Math.min(1, length / 800)
+        fault(
+          x / 4096,
+          y / 1536,
+          x / 4096 + (len * Math.cos(dir)) / 2.4,
+          y / 1536 + len * Math.sin(dir),
+          width * 0.42,
+          depth * 0.21,
+          glow * 0.74,
+          false,
+        )
+      }
+    }
+  }
+  // Long pressure lines separated by large areas of clean black ice.
+  fault(0.19, 1.08, 0.576, 0.22, 3.1, 62, 1.02)
+  fault(0.295, 1.02, 0.396, 0.61, 1.35, 14, 0.65)
+  fault(0.036, 0.48, 0.858, 0.88, 1.7, 76, 0.48)
+  fault(0.475, 0.696, 0.563, 0.501, 1.15, 9, 0.41)
+  fault(0.732, 1.12, 0.55, 0.314, 1.35, 24, 0.64)
+  fault(0.48, 0.482, 0.921, 0.305, 2.5, 49, 0.82)
+  fault(0.69, 0.404, 0.96, 0.698, 1.04, 16, 0.45)
+  fault(0.12, 0.224, 0.474, 0.375, 1.3, 9, 0.72)
+  fault(0.343, 0.402, 0.52, 0.118, 1.25, 7, 0.62)
+  for (let i = 0; i < 43; i++) {
+    const x = rnd(),
+      y = rnd() ** 1.65,
+      span = 0.035 + 0.3 * rnd(),
+      a = rnd() * Math.PI * 2
+    fault(x, y, x + Math.cos(a) * span, y + Math.sin(a) * span, 0.5 + rnd(), rnd() * 17, 0.12 + 0.4 * rnd(), false)
+  }
+  // Sparse groups of small bubbles caught at different depths.
+  for (let i = 0; i < 240; i++) {
+    const x = rnd() * 4096,
+      v = 0.11 + 0.9 * rnd(),
+      y = v * 1536
+    const size = (0.85 + 9 * rnd() ** 4) * v
+    for (let j = 0; j < 14; j++) {
+      const r = size * (0.14 + 0.84 * rnd() ** 3)
+      ctx.beginPath()
+      ctx.ellipse(
+        x + (rnd() - 0.5) * size * 15,
+        y + (rnd() - 0.5) * size * 7,
+        r,
+        r * (0.17 + 0.36 * v),
+        0.13 * (x / 2048 - 1),
+        0,
+        2 * Math.PI,
+      )
+      ctx.globalAlpha = 0.1 + 0.62 * rnd()
+      ctx.fillStyle = '#9ec963'
+      ctx.fill()
+    }
+  }
+  return canvas
+}
+
+function createIce(gl, view, small) {
+  const noise = iceNoise(),
+    map = iceOrders(noise)
+  const zScale = Math.min(1.64 * view.eye, (0.96 * view.eye) / Math.tan(view.pitch + view.halfV))
+  const scale = [0.44, zScale]
+  function texture(source, repeat, mips) {
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    if (source.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, source.w, source.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data)
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source)
+    for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D, key, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
+    if (mips) gl.generateMipmap(gl.TEXTURE_2D)
+    return tex
+  }
+  const textures = [
+    texture(map, false, false),
+    texture({ data: noise, w: 512, h: 512 }, true, true),
+    texture(iceFractures(small), false, true),
+  ]
+  let enabled = true
+  const params = new Float32Array(4),
+    marks = [],
+    hits = new Float32Array(16)
+  // iceOrders is bounded by 9/255 and 246/255. Include its .005 edge
+  // filter and leave the entire zero-cover interval to the water program.
+  const active = () => enabled && params[0] > 0.03 && params[1] < 0.97
+  function year(p) {
+    const phase = p < 0.5 ? p + 1 : p
+    const clamp = (x) => Math.max(0, Math.min(1, x))
+    params[0] = clamp((phase - 0.76) / 0.08)
+    params[1] = clamp((phase - 0.95) / 0.08)
+    params[2] = smooth(0.772, 0.874, phase) * (1 - smooth(0.913, 1.005, phase))
+    params[3] = 0.28 + 0.72 * smooth(0.761, 0.85, phase) * (1 - smooth(0.95, 1.03, phase))
+    if (!active()) marks.length = 0
+  }
+  function project(x, z) {
+    return [0.5 + (scale[0] * x) / z, scale[1] / z]
+  }
+  // Same texels, coordinate warp and 50% contour as iceCover in the fragment shader.
+  function isIce(x, z) {
+    if (!active() || z <= 0) return false
+    const [a, b] = project(x, z),
+      sample = (u, v, k) => iceSample(map.data, map.w, map.h, u, v, k)
+    const u = a - (0.025 + (sample(a, b, 2) - 0.5) * 0.081) * params[1] * b
+    const v = b - (-0.014 + (sample(a, b, 3) - 0.5) * 0.096) * params[1] * b
+    const order = (k) => Math.round(sample(u, v, k) * 65535) / 65535
+    return params[0] >= order(0) && params[1] <= order(1)
+  }
+  function hit(x, z, t) {
+    const [u, v] = project(x, z)
+    marks.unshift({ u, v, t, seed: 1 + 6 * Math.abs(Math.sin(x * 11 + z * 37 + t)) })
+    if (marks.length > 4) marks.pop()
+  }
+  function bind(u, t) {
+    while (marks.length && t - marks[marks.length - 1].t > 4.2) marks.pop()
+    gl.uniform4fv(u.uIce, params)
+    gl.uniform2fv(u.uIceScale, scale)
+    gl.uniform1i(u.uBreaks, marks.length)
+    if (marks.length) {
+      marks.forEach((m, i) => hits.set([m.u, m.v, t - m.t, m.seed], 4 * i))
+      gl.uniform4fv(u.uBreak, hits)
+    }
+    ;[u.uIceMap, u.uIceGrain, u.uIceCuts].forEach((uniform, i) => {
+      gl.activeTexture(gl.TEXTURE0 + 7 + i)
+      gl.bindTexture(gl.TEXTURE_2D, textures[i])
+      gl.uniform1i(uniform, 7 + i)
+    })
+  }
+  return {
+    active,
+    year,
+    isIce,
+    hit,
+    bind,
+    enable(value) {
+      enabled = !!value
+      if (!enabled) marks.length = 0
+    },
+  }
+}
+
 // ---------------------------------------------------------------- lake
 
-export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
+export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap, camera, beforeFrame, onlost } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 float targets unavailable')
   gl.getExtension('OES_texture_float_linear')
@@ -849,12 +1357,15 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   const V = VIEWS[view] || VIEWS.alt
   const bedRes = matchMedia('(pointer: coarse)').matches ? '-2k' : ''
 
-  const progs = { sky: compile(gl, SKY_FS), sim: compile(gl, SIM_FS), water: compile(gl, WATER_FS), part: compile(gl, PART_FS, PART_VS), glass: compile(gl, GLASS_FS) }
-  const [bed, bedN, photos] = await Promise.all([
+  const progs = { sky: compile(gl, SKY_FS), sim: compile(gl, SIM_FS), water: compile(gl, WATER_FS), part: compile(gl, PART_FS, PART_VS) }
+  // --- LAKE ICE 3/3. Separate shader keeps the warm-season program unchanged.
+  progs.frozen = compile(gl, WATER_FS.replace('#version 300 es', '#version 300 es\n#define ICE'))
+  const [bed, bedN, photos, ice] = await Promise.all([
     // 4K pebbles (albedo + height in alpha, and normals); phones get 2K to save GPU memory
     loadTexture(gl, `assets/bed${bedRes}.webp`, true, aniso),
     loadTexture(gl, `assets/bed_nor${bedRes}.webp`, false, aniso),
     loadPhotos(gl).catch((e) => { console.warn('Photo sky unavailable, using procedural sky', e); return null }),
+    createIce(gl, V, !!bedRes),
   ])
   Object.values(progs).forEach((p) => checkProgram(gl, p))
   const U = Object.fromEntries(Object.entries(progs).map(([k, p]) => [k, uniforms(gl, p)]))
@@ -881,23 +1392,6 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   let pr = 1
   const cam = { eye: [0, V.eye, 0], fwd: [0, 0, 1], up: [0, 1, 0], right: [1, 0, 0], tanH: 1, tanV: 1 }
 
-  // glass pass (see GLASS_FS): an 8-bit copy of the frame, made only while a caller asks for glass
-  let glassSource = null
-  let scene = null
-  function sceneTarget() {
-    if (scene && scene.w === canvas.width && scene.h === canvas.height) return scene
-    if (scene) { gl.deleteTexture(scene.tex); gl.deleteFramebuffer(scene.fb) }
-    const tex = gl.createTexture()
-    gl.bindTexture(gl.TEXTURE_2D, tex)
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, canvas.width, canvas.height)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-    const fb = gl.createFramebuffer()
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
-    scene = { tex, fb, w: canvas.width, h: canvas.height }
-    return scene
-  }
-
   let dynScale = 1
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
@@ -907,6 +1401,10 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     pr = Math.min(dpr, coarse ? 1.75 : 2, Math.sqrt((coarse ? 2.2e6 : 4.6e6) / (w * h))) * dynScale
     canvas.width = Math.round(w * pr)
     canvas.height = Math.round(h * pr)
+    look(w, h)
+    once = true
+  }
+  function look(w, h) {
     const p = V.pitch
     cam.fwd = [0, -Math.sin(p), Math.cos(p)]
     cam.up = [0, Math.cos(p), Math.sin(p)]
@@ -915,11 +1413,27 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     tanV = Math.min(tanV, Math.tan(V.maxHalfH) / aspect)
     cam.tanV = tanV
     cam.tanH = tanV * aspect
+    cam.eye = [0, V.eye, 0]; cam.right = [1, 0, 0]
+    cam.box = [0, 0, w, h]; cam.port = [0, 0, canvas.width, canvas.height]; cam.cut = h
+    const shot = camera?.(w, h, h / 2 / tanV)
+    if (shot) aim(shot, w, h)
   }
+  // 镜头不在湖边时：shot = { eye, pitch, yaw, f 焦距, cx cy 画面中心, cut 这条线以下被桌子挡住 }，长度都是 CSS 像素。
+  // 不给 shot 就是原来的镜头，一个数都不变。
+  function aim({ eye, pitch, yaw, f, cx, cy, cut }, w, h) {
+    const sp = Math.sin(pitch), cp = Math.cos(pitch), sy = Math.sin(yaw), cy0 = Math.cos(yaw)
+    cam.eye = eye; cam.fwd = [sy * cp, -sp, cy0 * cp]; cam.up = [sy * sp, cp, cy0 * sp]; cam.right = [cy0, 0, -sy]
+    const hw = Math.max(cx, w - cx), hh = Math.max(cy, h - cy), k = canvas.width / w
+    cam.tanH = hw / f; cam.tanV = hh / f
+    cam.box = [cx - hw, cy - hh, hw * 2, hh * 2]
+    cam.port = [Math.round((cx - hw) * k), canvas.height - Math.round((cy + hh) * k), Math.round(hw * 2 * k), Math.round(hh * 2 * k)]
+    cam.cut = Math.min(h, Math.max(0, cut))
+  }
+  let once = false
   resize()
 
   function ray(x, y) {
-    const nx = (x / canvas.clientWidth) * 2 - 1, ny = 1 - (y / canvas.clientHeight) * 2
+    const nx = ((x - cam.box[0]) / cam.box[2]) * 2 - 1, ny = 1 - ((y - cam.box[1]) / cam.box[3]) * 2
     const d = [0, 1, 2].map((i) => cam.fwd[i] + nx * cam.tanH * cam.right[i] + ny * cam.tanV * cam.up[i])
     const l = Math.hypot(...d)
     return d.map((v) => v / l)
@@ -940,7 +1454,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     if (z <= 0.01) return null
     const px = (v[0] * cam.right[0] + v[1] * cam.right[1] + v[2] * cam.right[2]) / (z * cam.tanH)
     const py = (v[0] * cam.up[0] + v[1] * cam.up[1] + v[2] * cam.up[2]) / (z * cam.tanV)
-    return [(px * 0.5 + 0.5) * canvas.clientWidth, (0.5 - py * 0.5) * canvas.clientHeight]
+    return [cam.box[0] + (px * 0.5 + 0.5) * cam.box[2], cam.box[1] + (0.5 - py * 0.5) * cam.box[3]]
   }
 
   const inPatch = (x, z) => x > -SIM_SIZE / 2 + 0.6 && x < SIM_SIZE / 2 - 0.6 && z > 0.3 && z < SIM_SIZE - 0.6
@@ -960,12 +1474,16 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
 
   // Drop: a puncture now, the outward ring 78 ms later. Longer holds splash harder.
   function tap(x, z, holdMs = 0) {
+    const frozen = ice.isIce(x, z)
+    if (frozen) ice.hit(x, z, now())
+    onSurfaceTap?.(frozen ? 'ice' : 'water', x, z)
+    if (frozen) return
     const hold = Math.min(holdMs, 400)
     const k = (0.82 + (hold / 400) * 0.35) * V.ripple
     if (!inPatch(x, z)) return farRipple(x, z, k * 0.9)
     const r = 0.07 + 0.012 * z
     splat(x, z, r * 0.6, -0.16 * k, -0.05 * k)
-    setTimeout(() => splat(x, z, r, 0, -0.06 * k), 78)
+    setTimeout(() => { if (!ice.isIce(x, z)) splat(x, z, r, 0, -0.06 * k) }, 78)
   }
 
   let lastFarDrag = 0
@@ -973,6 +1491,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     const len = Math.hypot(x1 - x0, z1 - z0)
     const speed = len / Math.max(dt, 1e-3)
     if (!inPatch(x1, z1)) {
+      if (ice.isIce(x1, z1)) return
       if (performance.now() - lastFarDrag > 240) { lastFarDrag = performance.now(); farRipple(x1, z1, Math.min(0.7, 0.2 + 0.06 * speed) * V.ripple) }
       return
     }
@@ -982,13 +1501,14 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     for (let i = 1; i <= n; i++) {
       const t = i / n
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t
+      if (ice.isIce(x, z)) continue
       splat(x, z, 0.045 + 0.008 * z, -0.012 * E * (len / n / step), -0.02 * E * (len / n / step))
     }
   }
 
   // Hold: a gentle pressure dimple while the pointer is down.
   function press(x, z, amount) {
-    if (!inPatch(x, z)) return
+    if (!inPatch(x, z) || ice.isIce(x, z)) return
     splat(x, z, 0.06, -0.004 * amount, 0)
   }
 
@@ -997,6 +1517,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   const drift = [0, 0]
   function setYear(state) {
     season = state
+    ice.year(state.phase)
     if (photos && Math.abs(state.doy - photos.timelineDoy) > 3) {
       photos.timeline = keyTimeline(photos.meta.keys, state.doy)
       photos.timelineDoy = state.doy
@@ -1097,10 +1618,13 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
   let breezeNow = L.breeze
 
   function frame() {
-    raf = requestAnimationFrame(frame)
+    raf = 0
+    if (running) raf = requestAnimationFrame(frame)
+    once = false
     const t = now()
     const dt = Math.min(0.1, t - last)
     last = t
+    beforeFrame?.(dt)
     waveTime += dt * (reduced ? 0.28 : 1)
     breezeNow += (L.breeze - breezeNow) * Math.min(1, dt * 2)
     wind[0] += dt * (0.0009 + breezeNow * 0.00003)
@@ -1113,6 +1637,8 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
       else if (avg < 1 / 58 && dynScale < 1) { dynScale = Math.min(1, dynScale * 1.08); resize() }
       frameTimes = 0; frameCount = 0
     }
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    if (camera) look(w, h)
     if (skyDirty || t - lastSky > 0.25) renderSky(t)
 
     if (t < simAwakeUntil || splats.length) {
@@ -1124,19 +1650,20 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     }
     for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].t0 > 10) ripples.splice(i, 1)
 
-    const glass = glassSource?.()
-    const glassOn = !!glass && glass.amount > 0.001 && glass.w > 0
-    const p = progs.water, u = U.water
+    const pass = ice.active() ? 'frozen' : 'water'
+    const p = progs[pass], u = U[pass]
     gl.useProgram(p)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, glassOn ? sceneTarget().fb : null)
-    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(...cam.port)
+    const hidden = Math.floor((h - cam.cut) * canvas.height / h)
+    if (hidden > 0) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, hidden, canvas.width, canvas.height - hidden) }
     gl.uniform2f(u.uRes, canvas.width, canvas.height)
     gl.uniform2f(u.uTan, cam.tanH, cam.tanV)
     gl.uniform3fv(u.uEye, cam.eye)
     gl.uniform3fv(u.uFwd, cam.fwd)
     gl.uniform3fv(u.uUp, cam.up)
     gl.uniform3fv(u.uRight, cam.right)
-    gl.uniform1f(u.uPixAng, (2 * cam.tanV) / canvas.height)
+    gl.uniform1f(u.uPixAng, (2 * cam.tanV) / cam.port[3])
     gl.uniform1f(u.uTime, waveTime)
     gl.uniform1f(u.uWaveAmp, 0.62 * ((0.62 * Math.max(0.12, breezeNow)) / 88 + 0.06))
     gl.uniform1f(u.uBreeze, breezeNow)
@@ -1172,13 +1699,14 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
       gl.uniform3f(u.uLandGeo, g.elTop * DEG, g.elBottom * DEG, g.white)
       gl.uniform3fv(u.uLandLight, landLight)
     }
+    if (ice.active()) ice.bind(u, t)
     skyUniforms(u, 5)
     const texs = [['uSky', sky.tex], ['uBed', bed], ['uBedN', bedN], ['uSim', sim[cur].tex], ['uLand', photos ? photos.landTex : bed]]
     texs.forEach(([name, tex], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u[name], i) })
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.activeTexture(gl.TEXTURE0)
     drawWeather()
-    if (glassOn) drawGlass(glass)
+    if (hidden > 0) gl.disable(gl.SCISSOR_TEST)
 
     if (++frames === 2 && onFirstFrame) onFirstFrame()
   }
@@ -1194,7 +1722,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uFwd, cam.fwd); gl.uniform3fv(u.uUp, cam.up); gl.uniform3fv(u.uRight, cam.right)
     gl.uniform2f(u.uTan, cam.tanH, cam.tanV)
     gl.uniform1f(u.uTime, waveTime)
-    gl.uniform1f(u.uViewH, canvas.height)
+    gl.uniform1f(u.uViewH, cam.port[3])
     // particles draw after tone mapping, so tint them to the scene's brightness directly
     const light = Math.min(1, 0.12 + 0.85 * L.daylight * (1 - 0.35 * season.overcast) + 0.25 * L.night * L.moonPow / 0.05)
     const warm = L.sunset * 0.25
@@ -1209,27 +1737,13 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     gl.disable(gl.BLEND)
   }
 
-  function drawGlass(g) {
-    const u = U.glass, k = canvas.width / canvas.clientWidth
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    gl.viewport(0, 0, canvas.width, canvas.height)
-    gl.useProgram(progs.glass)
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, scene.tex)
-    gl.uniform1i(u.uScene, 0)
-    gl.uniform2f(u.uRes, canvas.width, canvas.height)
-    gl.uniform4f(u.uRect, g.x * k, g.y * k, g.w * k, g.h * k)
-    gl.uniform3f(u.uShape, g.radius * k, g.band * k, g.depth * k)
-    gl.uniform1f(u.uAmount, g.amount)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-  }
-
-  function start() { if (!raf) { last = now(); raf = requestAnimationFrame(frame) } }
-  function stop() { cancelAnimationFrame(raf); raf = 0 }
-  addEventListener('resize', resize)
-  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()))
-  canvas.addEventListener('webglcontextrestored', () => location.reload())
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop(); document.documentElement.classList.add('webgl-unavailable') })
+  let running = false
+  function start() { if (running) return; running = true; last = now(); frameTimes = frameCount = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame) }
+  function stop() { running = false; cancelAnimationFrame(raf); raf = 0; if (once) step() }
+  // 停着的时候只补画一帧
+  function step() { if (!running && !raf) { last = now(); raf = requestAnimationFrame(frame) } }
+  addEventListener('resize', () => { resize(); step() })
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop(); onlost?.() })
 
   return {
     ready: new Promise((res) => { onFirstFrame = res; start() }),
@@ -1238,8 +1752,9 @@ export async function createLake(canvas, { view = 'alt', seed = 0 } = {}) {
     get lighting() { return L },
     get breeze() { return breezeNow },
     worldAt, project, tap, drag, press,
-    // fn() → { x, y, w, h, radius, band, depth, amount } in CSS pixels, or null: bends the lake along that box's edge
-    setGlass(fn) { glassSource = fn },
+    isIce: ice.isIce, setIceEnabled: ice.enable,
+    start, stop, step,
+    calm() { breezeNow = L.breeze }, // 刚接上时风直接是这一季的，不从正午的大风慢慢落下来
     get camera() { return cam },
   }
 }
