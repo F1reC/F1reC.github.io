@@ -78,7 +78,7 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
       lake = await createLake(film, {
         view: 'vast', seed: 0, camera: (w, h, f) => shotAt(w, h, phone, t, f), onSurfaceTap: ontap,
         beforeFrame(dt) { onframe?.(dt); lake?.setYear(clock.state); if (!full && lake) { full = true; lake.calm() } if (live) { layout(); shine() } },
-        onlost() { live = false; lake = null; film.style.opacity = 0; poster(); layout() },
+        onlost() { live = false; lake = null; film.style.opacity = 0; back.style.visibility = ''; poster(); layout() },
       })
       await lake.ready
       live = true; film.style.opacity = 1; layout(); shine()

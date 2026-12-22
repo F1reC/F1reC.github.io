@@ -31,10 +31,10 @@ export function createClock(P, H = natural(P)) {
   function travel(path, seconds, weigh = () => 1) {
     const n = 240, cost = [0]; let a = path(0)
     for (let i = 1; i <= n; i++) {
-      const b = path(i / n), f = ((b[0] % 1) + 1) % 1, slow = (f > .76 && f < .845) || f > .95 || f < .03 ? 2.2 : 1
+      const b = path(i / n), f = ((b[0] % 1) + 1) % 1, slow = (f > .76 && f < .845) || f > .95 || f < .03 ? 5 : 1
       cost.push(cost[i - 1] + Math.abs(b[0] - a[0]) * 4 * slow + Math.abs(b[1] - a[1]) / 10 * weigh(b) + 1e-9); a = b
     }
-    const ease = [0]; for (let i = 1; i <= n; i++) { const u = (i - .5) / n; ease.push(ease[i - 1] + Math.min(1, .25 + u / .08) * Math.pow(1 - u, 1.15)) }
+    const ease = [0]; for (let i = 1; i <= n; i++) { const u = (i - .5) / n; ease.push(ease[i - 1] + Math.min(1, .25 + u / .08) * Math.pow(1 - u, .7)) }
     trip = { path, seconds, t: 0, at(u) {
       const x = u * n, i = Math.min(n - 1, x | 0), want = (ease[i] + (ease[i + 1] - ease[i]) * (x - i)) / ease[n] * cost[n]
       let lo = 0, hi = n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cost[m] <= want) lo = m; else hi = m }

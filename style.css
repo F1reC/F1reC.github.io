@@ -41,10 +41,11 @@ b { font-weight: inherit }
 /* ---------------------------------------------------------------- 四个空间 */
 .space { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s }
 [data-space=desk] #desk, [data-space=lake] #lake, [data-space=toys] #toys, [data-space=story] #story { opacity: 1; visibility: visible; transition: opacity .6s .25s }
+[data-space=lake] #view { touch-action: none } /* 手机上划水，浏览器别当成滚动 */
 [data-space=lake].flying #lake, [data-space=desk].flying #desk { transition-delay: .95s } /* 镜头快到了字再出来 */
 #desk::before { content: ""; position: absolute; inset: calc(var(--by) + var(--bh) * .66) 0 0; background: linear-gradient(#0b080600, #0b080640 38%, #0b080659); pointer-events: none } /* 桌子前沿暗一点，灯照着的地方字也清楚 */
 .phone #desk::before { display: none }
-#lake { pointer-events: none } #lake :is(a, button) { pointer-events: auto }
+#lake { pointer-events: none; text-shadow: 0 0 .35em #08121a99, 0 0 1em #08121a80 } /* 卵石亮的时候字也清楚 */ #lake :is(a, button) { pointer-events: auto }
 
 /* 点得到的字：平时退后，指到就亮，出一根细线 */
 .big { font-size: var(--L); line-height: 1.25; white-space: nowrap }
