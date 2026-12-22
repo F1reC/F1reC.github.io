@@ -42,10 +42,10 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
   const still = () => `assets/poster/${SEASONS[Math.floor(((clock.P % 1) + 1) % 1 * 4) % 4]}-${clock.day > .5 ? 'day' : 'night'}${kind()}-${where()}.webp`
 
   function layout() {
-    const g = deskAt(W, H, phone, t), css = { width: g.w + 'px', height: g.h + 'px' }, gone = t >= 1
-    for (const n of [desk.night, desk.day]) { Object.assign(n.style, css); n.style.transform = `translate3d(${g.tx}px,${g.ty}px,0) scale(${g.z})`; n.style.visibility = gone ? 'hidden' : '' }
-    if (!live) { // 静图：桌前那张和桌子同一个取景；湖边那张铺满
-      const b = where() === 'desk' ? g : (() => { const r = phone ? 390 / 844 : 16 / 9, w = Math.max(W, H * r), h = w / r; return { w, h, x: (W - w) / 2, y: (H - h) / 2 } })()
+    const g = deskAt(W, H, phone, t), css = { width: g.w + 'px', height: g.h + 'px' }
+    for (const n of [desk.night, desk.day]) { Object.assign(n.style, css); n.style.transform = `translate3d(${g.tx}px,${g.ty}px,0) scale(${g.z})` } // 退到画面外也不藏：WebKit 藏了再放出来要重新解一遍图
+    if (!live) { // 静图：桌前那张和桌子同一个取景；湖边那张按高度对齐（引擎的视角也是按高度定的），两边多画了一些
+      const b = where() === 'desk' ? g : (() => { const r = phone ? .8 : 2.4, w = Math.max(W, H * r), h = w / r; return { w, h, x: (W - w) / 2, y: (H - h) / 2 } })()
       Object.assign(back.style, { width: b.w + 'px', height: b.h + 'px', transform: `translate(${b.x}px,${b.y}px)` })
     }
     onlayout?.({ ...g, mobile: phone, W, H, progress: t, still: !live })
@@ -69,6 +69,7 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
   new ResizeObserver(resize).observe(host); resize()
 
   const first = Promise.all([poster(), show(desk.night, `assets/desk/night${kind()}.webp`)]).then(() => { layout(); shine(); if (clock.day > 0) return loadDay() })
+  let told; open.wait = new Promise((ok) => { told = ok })
   // 首屏静图出来以后才下引擎用的图。没有 WebGL2 就一直用静图
   function open() {
     return opening ??= (async () => {
@@ -84,7 +85,7 @@ export function createScene(host, { clock, progress = 0, reduced = false, onfram
       if (paused || reduced) lake.stop()
       setTimeout(() => { if (live) back.style.visibility = 'hidden' }, 900)
       return true
-    })().catch((e) => { console.info('湖用静图', e.message); lake = null; return false })
+    })().catch((e) => { console.info('湖用静图', e.message); lake = null; return false }).finally(told)
   }
   return {
     ready: first, open,

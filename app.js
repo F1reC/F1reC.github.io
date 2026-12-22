@@ -91,9 +91,10 @@ function passed() {
 }
 scene.ready.then(() => {
   html.classList.add('seen'); passed()
-  if (!calm) setTimeout(() => cord.nudge(), 1300) // 进来以后绳子自己晃一次
   setTimeout(Sound.begin, 400) // 首屏出来了才去下音乐
-  setTimeout(() => { if (!navigator.connection?.saveData || S.space === 'lake') wakeLake() }, 60) // 首屏出来了才去下湖
+  setTimeout(() => { if (!navigator.connection?.saveData || S.space === 'lake') wakeLake() }, 450) // 首屏出来、稳住了才去下湖
+  // 湖接上以后绳子自己晃一次；网慢就不等它
+  if (!calm) Promise.race([scene.open.wait, new Promise((ok) => setTimeout(ok, 4000))]).then(() => setTimeout(() => cord.nudge(), 700))
 })
 const wakeLake = () => scene.open().then(() => { rest(); if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) })
 

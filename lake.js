@@ -248,7 +248,8 @@ float iceImpact(vec2 q) {
 }
 
 struct Ice {
-  float cover, edge, wall, drift, powder, flecks, grain, mark;
+  float cover, edge, wall, drift, powder, grain, mark;
+  float deposit, relief;
   vec2 slope;
   vec3 cuts;
 };
@@ -280,7 +281,22 @@ Ice iceSurface(vec2 p) {
   s.drift = smoothstep(.48,.72,drifts);
   float line = .729-.119*uIce.z;
   s.powder = uIce.z*(mix(.12*s.drift+.88*smoothstep(line-.037,line+.059,drifts),.085+.13*body.g+.068*s.grain+.055*crystals.r,farBank));
-  s.flecks = max(0.,sand.a*.92+grit.a*.39+crystals.a*.66) * (.48+1.74*s.drift);
+  // Preserve powder above for the original reflection lobe. The visible
+  // snow layer uses filtered thickness in lake space, free of point noise.
+  float nearField = smoothstep(.06,.58,q.y);
+  vec2 band = wind + vec2(0.,.062*body.g+.027*dust.g+.018*grit.r+.005*sand.r);
+  vec4 silk = texture(uIceGrain,band*vec2(1.53,8.2)+.17);
+  float tuft = dust.b-.5;
+  float snowBed = drifts-.087*s.grain-.069*(grit.g-.5)-.043*(sand.g-.5);
+  snowBed += .062*(grit.r-.5) + .035*(silk.r-.5) + .081*(silk.g-.5) + .031*(silk.a-.5) + .017*tuft;
+  float h = smoothstep(line-.006,line+.097,snowBed+.037*(1.-uIce.z));
+  s.deposit = uIce.z*h*mix(.43,1.,h)*(1.-.93*farBank);
+  // The crosswind height difference catches low light on the face of each
+  // ripple. Flatten the slopes as perspective squeezes them into the shore.
+  float facing = dot(uSunPow >= uMoonPow ? uSun.xz : uMoon.xz,vec2(-.28,.96));
+  float shade = (.64+.55*facing)*(grit.a-grit.r) + .34*(grit.g-.5);
+  shade += .34*(silk.g-.5) + .17*(silk.a-.5) + .22*tuft;
+  s.relief = .71+.20*h + nearField*clamp(shade,-.40,.36);
   float detail = smoothstep(.007,.072,q.y);
   s.slope = ((body.rg-.5)*.0063 + (dust.rg-.5)*.0031 + (grit.rg-.5)*.0015 + (crystals.rg-.5)*.0022) * detail;
   s.cuts = texture(uIceCuts,q).rgb * detail;
@@ -301,9 +317,13 @@ vec3 iceLight(Ice s, vec3 col, vec3 light, vec3 scatter) {
   deep *= 1. + .105*s.grain - (.73+.15*s.grain)*shadow*thick;
   deep += snow*(.004+.023*s.drift)*thick;
   deep += snow*vec3(.53,.79,.88)*facets*(.10+.43*thick)*(.91+1.19*s.grain);
-  deep = mix(deep,snow,clamp((vein*(.92+.56*s.grain)+s.flecks*.77)*(.25+.75*thick),0.,.88));
-  float dust = clamp(s.powder*(.93+.4*s.grain)+.26*vein*s.powder,0.,1.);
-  deep = mix(deep,snow*(.69+.19*s.drift+.15*s.grain),dust);
+  deep = mix(deep,snow,clamp(vein*(.92+.56*s.grain)*(.25+.75*thick),0.,.88));
+  // Diffuse snow shares the mountain illumination and picks up sky fill.
+  vec3 white = max(uLandLight*.80 + light*.155, snow*.75);
+  white *= mix(vec3(.90,.991,1.11),vec3(1.19,1.,.91),uSunset);
+  // Multiple scattering lifts compact daylight drifts, leaving thin fringes clear.
+  white *= 1. + .38*uDay*(1.-uSunset)*s.deposit;
+  deep = mix(deep,white*s.relief,s.deposit);
   deep = mix(deep,snow,(.16+.12*uIce.y)*s.edge*(.35+.67*s.grain+.59*s.drift));
   deep = mix(deep,deep*.39+snow*vec3(.19,.24,.25)*(.71+s.grain),s.wall);
   if(s.mark>0.) {
@@ -816,10 +836,23 @@ function target(gl, w, h, mips) {
   return { tex, fb, w, h }
 }
 
+// 下载和解码都在旁边的线程里做，主线程只管上传，桌前不卡。线程用不了就在这儿解
+let decoder = null
+const waiting = new Map()
+function bitmap(url, options) {
+  const here = async () => createImageBitmap(await (await fetch(url)).blob(), options)
+  if (decoder === null) try {
+    decoder = new Worker(URL.createObjectURL(new Blob(['onmessage=async({data:[i,u,o]})=>{try{const r=await fetch(u);if(!r.ok)throw 0;const b=await createImageBitmap(await r.blob(),o);postMessage([i,b],[b])}catch{postMessage([i])}}'], { type: 'text/javascript' })))
+    decoder.onmessage = ({ data: [i, b] }) => { waiting.get(i)?.(b); waiting.delete(i) }
+    decoder.onerror = () => { decoder = false; waiting.forEach((f) => f()); waiting.clear() }
+  } catch { decoder = false }
+  if (!decoder) return here()
+  return new Promise((ok) => { const i = url + Math.random(); waiting.set(i, ok); decoder.postMessage([i, new URL(url, document.baseURI).href, options]) }).then((b) => b ?? here())
+}
+
 async function loadTexture(gl, url, srgb, aniso) {
-  const blob = await (await fetch(url)).blob()
   // alpha carries stone height, so it must not be premultiplied into the colour
-  const img = await createImageBitmap(blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const img = await bitmap(url, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
   const tex = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, tex)
   gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img)
@@ -833,7 +866,7 @@ async function loadTexture(gl, url, srgb, aniso) {
 
 async function imageTexture(gl, url, { premultiply = false, mips = false, repeatS = false } = {}) {
   // ImageBitmap uploads ignore UNPACK_PREMULTIPLY_ALPHA, so premultiply while decoding
-  const img = await createImageBitmap(await (await fetch(url)).blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: premultiply ? 'premultiply' : 'none' })
+  const img = await bitmap(url, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: premultiply ? 'premultiply' : 'none' })
   const tex = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, tex)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img)
@@ -1019,7 +1052,11 @@ function iceNoise() {
   }
   for (let i = 0; i < data.length; i += 4) {
     data[i + 2] = rnd() * 256
-    data[i + 3] = rnd() > 0.989 ? 90 + 165 * rnd() : 0
+    // Keep the original blue-channel random sequence for ice and fissures.
+    if (rnd() > 0.989) rnd()
+    // Pack a tap across the ridge into the unused alpha channel, including
+    // its wrap at the tile edge. Its mips filter both sides of the slope.
+    data[i + 3] = data[(i + 24 * n * 4) % data.length]
   }
   return data
 }
@@ -1367,6 +1404,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
     loadPhotos(gl).catch((e) => { console.warn('Photo sky unavailable, using procedural sky', e); return null }),
     createIce(gl, V, !!bedRes),
   ])
+  if (decoder) { decoder.terminate(); decoder = null }
   Object.values(progs).forEach((p) => checkProgram(gl, p))
   const U = Object.fromEntries(Object.entries(progs).map(([k, p]) => [k, uniforms(gl, p)]))
 
