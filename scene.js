@@ -30,7 +30,8 @@ export const WOOD = [['brightness(1.02) saturate(.94)', 'brightness(1.025) satur
 const SEASONS = ['spring', 'summer', 'autumn', 'winter']
 const el = (host, tag, css = '') => { const n = document.createElement(tag); n.style.cssText = 'position:absolute;top:0;left:0;max-width:none;pointer-events:none;transform-origin:0 0;' + css; if (tag === 'img') { n.alt = ''; n.draggable = false } host.append(n); return n }
 const url = (path) => new URL(path, import.meta.url).href
-const show = async (img, src) => { if (img.dataset.src === src) return true; img.dataset.src = src; img.src = url(src); try { await img.decode() } catch { return false } return img.dataset.src === src }
+// 没下成就清掉，下回再要还会去下（Safari 要先去掉 src 才肯重新请求）
+const show = async (img, src) => { if (img.dataset.src === src) return true; img.dataset.src = src; img.src = url(src); try { await img.decode() } catch { if (img.dataset.src === src) { delete img.dataset.src; img.removeAttribute('src') } return false } return img.dataset.src === src }
 
 // 选项：clock 时间；progress 0 桌前 1 湖边；reduced 减弱动态；night 用新的夜色（false 是引擎原来的夜）；onframe(dt) 每帧画之前叫一次；onlayout 把桌子的取景报给绳子；onlight 把天光报给绳子；ontap 点到的是水还是冰
 export function createScene(host, { clock, progress = 0, reduced = false, night = true, onframe, onlayout, onlight, ontap }) {
@@ -38,9 +39,10 @@ export function createScene(host, { clock, progress = 0, reduced = false, night 
   const back = el(host, 'img'), film = el(host, 'canvas', 'width:100%;height:100%;opacity:0;transition:opacity .7s ease-in-out')
   const desk = { night: el(host, 'img', 'will-change:transform'), day: el(host, 'img', 'will-change:transform,opacity;opacity:0') }
   if (reduced) desk.day.style.transition = 'opacity .5s ease-in-out'
-  let t = progress, W = 0, H = 0, phone = false, lake = null, live = false, paused = false, light = -1, dayReady = false, opening = null, shape = ''
+  let t = progress, W = 0, H = 0, phone = false, lake = null, live = false, paused = false, light = -1, dayReady = false, dawn = null, opening = null, shape = ''
   const kind = () => (phone ? '-phone' : ''), where = () => (t < .5 ? 'desk' : 'lake')
-  const still = () => `assets/poster/${SEASONS[Math.floor(((clock.P % 1) + 1) % 1 * 4) % 4]}-${clock.day > .5 ? 'day' : 'night'}${kind()}-${where()}.webp`
+  const still = (day = clock.day > .5, at = where()) => `assets/poster/${SEASONS[Math.floor(((clock.P % 1) + 1) % 1 * 4) % 4]}-${day ? 'day' : 'night'}${kind()}-${at}.webp`
+  const sun = new Image(); sun.fetchPriority = desk.day.fetchPriority = 'high'
 
   function layout() {
     const g = deskAt(W, H, phone, t), css = { width: g.w + 'px', height: g.h + 'px' }
@@ -55,47 +57,61 @@ export function createScene(host, { clock, progress = 0, reduced = false, night 
   function shine() {
     const v = clock.day
     if (v === light) return
-    light = v; desk.day.style.opacity = dayReady ? v : 0; onlight?.(v)
+    const from = live || reduced ? 0 : +getComputedStyle(desk.day).opacity, to = dayReady ? v : 0
+    light = v; desk.day.style.opacity = to; onlight?.(v)
+    if (!live && !reduced && from !== to) desk.day.animate([{ opacity: from }, { opacity: to }], { duration: 500, easing: 'ease-in-out' }) // 静图的时候，桌子和窗外（fade）一起叠化
   }
-  async function loadDay() { if (await show(desk.day, `assets/desk/day${kind()}.webp`)) { dayReady = true; light = -1; shine() } }
+  // 白天那两张：桌子、窗外。先于引擎和音乐下好，打开就拉灯也不用等
+  function prepare() {
+    if (dawn) return dawn
+    const mine = Promise.all([show(desk.day, `assets/desk/day${kind()}.webp`), live || show(sun, still(true, 'desk'))]).then(([ok]) => {
+      if (dawn !== mine) return dawn // 下到一半转了屏
+      if (!ok) { dawn = null; return }
+      dayReady = true; light = -1; if (live) shine()
+    })
+    return dawn = mine
+  }
   async function poster() { const ok = await show(back, still()); if (ok) layout(); return ok }
 
   function resize() {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight), was = phone
     if (w === W && h === H) return
     W = w; H = h; phone = w / h < .8
-    if (shape && phone !== was) { show(desk.night, `assets/desk/night${kind()}.webp`); if (dayReady) loadDay(); if (!live) poster() }
+    if (shape && phone !== was) { show(desk.night, `assets/desk/night${kind()}.webp`); if (dawn) { dawn = null; prepare() } if (!live) poster() }
     shape = '1'; layout()
   }
   new ResizeObserver(resize).observe(host); resize()
 
-  const first = Promise.all([poster(), show(desk.night, `assets/desk/night${kind()}.webp`)]).then(() => { layout(); shine(); if (clock.day > 0) return loadDay() })
+  const first = Promise.all([poster(), show(desk.night, `assets/desk/night${kind()}.webp`)]).then(() => { layout(); if (!clock.day) shine() })
   let told; open.wait = new Promise((ok) => { told = ok })
-  // 首屏静图出来以后才下引擎用的图。没有 WebGL2 就一直用静图
-  function open() {
+  // 首屏静图出来以后才下引擎用的图；hold 好了才开始下，之前先编着色器。没有 WebGL2 就一直用静图
+  function open(hold) {
     return opening ??= (async () => {
-      setTimeout(loadDay, 300)
       let full = false
       lake = await createLake(film, {
-        view: 'vast', seed: 0, night, fine: t >= .5, camera: (w, h, f) => shotAt(w, h, phone, t, f), onSurfaceTap: ontap,
+        view: 'vast', seed: 0, night, fine: t >= .5, hold, camera: (w, h, f) => shotAt(w, h, phone, t, f), onSurfaceTap: ontap,
         beforeFrame(dt) { const h = clock.H, trip = clock.goal != null; onframe?.(dt); if (trip) lake?.flow(clock.H - h); lake?.setYear(clock.state); if (!full && lake) { full = true; lake.calm() } if (live) { layout(); shine() } },
         onlost() { live = false; lake = null; film.style.opacity = 0; back.style.visibility = ''; poster(); layout() },
       })
       await lake.ready
-      live = true; film.style.opacity = 1; layout(); shine()
+      live = true; film.style.opacity = 1; layout(); shine(); prepare()
       if (paused || reduced) lake.stop()
       setTimeout(() => { if (live) back.style.visibility = 'hidden' }, 900)
       return true
     })().catch((e) => { console.info('湖用静图', e.message); lake = null; return false }).finally(told)
   }
   return {
-    ready: first, open,
+    ready: first, open, prepare,
     get live() { return live }, get lake() { return lake }, get phone() { return phone },
     get moving() { return live && !paused && !reduced },
     get progress() { return t },
-    set progress(v) { const w = where(); t = clamp(v); if (!live) { layout(); back.style.visibility = ''; if (w !== where()) poster() } else if (paused || reduced) this.refresh() },
+    set progress(v) { const w = where(); t = clamp(v); if (!live) { layout(); back.style.visibility = ''; if (w !== where()) { this.refresh(); if (t < .5) prepare() } } else if (paused || reduced) this.refresh() },
     // 没在连续画的时候，时间或镜头变了就补一帧（或换一张静图）
-    refresh() { if (live) { lake.step() } else { shine(); return poster() } },
+    async refresh() {
+      if (live) return lake.step()
+      if (clock.day > .5 && where() === 'desk') await prepare() // 图还没到就拉了灯：到了马上换
+      await poster(); shine()
+    },
     pause(v = true) { paused = v; if (!live) return; if (v || reduced) lake.stop(); else lake.start() },
     // 到了湖边，石头换成最细的那套。时间正快走的时候不下载也不换
     sharpen() { if (live && !phone && !clock.busy) lake.sharpen(() => clock.busy) },

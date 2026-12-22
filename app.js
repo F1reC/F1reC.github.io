@@ -4,7 +4,7 @@ import { createScene, WOOD } from './scene.js'
 import { createCord } from './cord.js'
 
 // 浏览器里还留着旧页面、却取到了这份新脚本：整页重新取一次，不混着用
-const V = '20261223', kept = (v) => { try { return v ? sessionStorage.setItem('v', v) : sessionStorage.getItem('v') } catch { return V } }
+const V = '20261223b', kept = (v) => { try { return v ? sessionStorage.setItem('v', v) : sessionStorage.getItem('v') } catch { return V } }
 if (document.documentElement.dataset.v !== V && kept() !== V) { kept(V); location.reload(); await new Promise(() => {}) }
 
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)]
@@ -95,12 +95,14 @@ function passed() {
 }
 scene.ready.then(() => {
   html.classList.add('seen'); passed()
-  setTimeout(Sound.begin, 400) // 首屏出来了才去下音乐
-  setTimeout(() => { if (!navigator.connection?.saveData || S.space === 'lake') wakeLake() }, 450) // 首屏出来、稳住了才去下湖
+  // 打开第一件事就是拉灯：桌前先下白天那两张，下完才轮到音乐和湖的贴图，不跟它们抢
+  const lean = navigator.connection?.saveData, day = far() || lean ? null : scene.prepare()
+  setTimeout(() => { Sound.make(); Promise.resolve(day).then(Sound.begin) }, 400) // 灯绳那一声很小，不用等
+  setTimeout(() => { if (!lean || S.space === 'lake') wakeLake(day) }, 450) // 首屏出来、稳住了才去下湖
   // 湖接上以后绳子自己晃一次；网慢就不等它
   if (!calm) Promise.race([scene.open.wait, new Promise((ok) => setTimeout(ok, 4000))]).then(() => setTimeout(() => cord.nudge(), 700))
 })
-const wakeLake = () => scene.open().then(() => { rest(); if (S.space === 'lake') { clearTimeout(nap); nap = setTimeout(finest, 900) } if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) })
+const wakeLake = (hold) => scene.open(hold).then(() => { rest(); if (S.space === 'lake') { clearTimeout(nap); nap = setTimeout(finest, 900) } if (!scene.live) line(LINES[quarter(clock.P) * 2][1]) })
 
 // 镜头：半路改主意，带着原来的速度拐回去，不停顿也不跳
 function fly() {

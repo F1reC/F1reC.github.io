@@ -1546,7 +1546,7 @@ async function createIce(gl, view, small) {
 
 // ---------------------------------------------------------------- lake
 
-export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap, camera, beforeFrame, onlost, night = true, fine = true } = {}) {
+export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap, camera, beforeFrame, onlost, night = true, fine = true, hold } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (gl) await breath() // 建画布本身就要停一下，后面的事都另起一帧
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 float targets unavailable')
@@ -1563,6 +1563,7 @@ export async function createLake(canvas, { view = 'alt', seed = 0, onSurfaceTap,
   for (const [k, ...src] of [['sky', SKY_FS], ['sim', SIM_FS], ['water', WATER_FS], ['part', PART_FS, PART_VS]]) { progs[k] = compile(gl, ...src); await breath() }
   // --- LAKE ICE 3/3. Separate shader keeps the warm-season program unchanged.
   progs.frozen = compile(gl, WATER_FS.replace('#version 300 es', '#version 300 es\n#define ICE'))
+  await hold // 前面都不用下载；贴图等更要紧的先下完
   let [bed, bedN, photos, ice, milky, crisp] = await Promise.all([
     // 4K pebbles (albedo + height in alpha, and normals); phones get 2K to save GPU memory
     loadTexture(gl, `assets/bed${bedRes}.webp`, true, aniso),
