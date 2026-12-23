@@ -1,7 +1,8 @@
 // 时间：一年是一个相位 P（十二分钟走完，越走越大），一天里的时辰是 H（小时，也越走越大）。
 // 平时 H 就是原项目给那个相位定的时辰（seasons.js 的 hourAt）。拉了灯绳，H 先往前走一截，P 不动；
 // 之后这段差会在接下来的两分多钟里慢慢并回去，也只往前走。冰、雪线、叶色跟 P，昼夜跟 H，所以冬天的夜里拉灯，冰还在。
-// 点一个季节，P 走过去的同时 H 走完整的一天一夜（隔几季走几天），再落回出发时的那个光景：白天去、白天到，夜里去、夜里到。
+// 点一个季节，P 走近的那一边：往后就顺着走，往前就倒着走，顶多走半年左右。H 同方向走一天一夜（隔一季也只走一天），
+// 再落回出发时的那个光景：白天去、白天到，夜里去、夜里到。倒着走的时候太阳西升东落，星星和云也往回转。
 import { YEAR_SECONDS, seasonAt } from './seasons.js'
 import { lighting } from './lake.js'
 
@@ -58,11 +59,11 @@ export function createClock(P, H = natural(P)) {
   }
   function hourOf({ day, f }, p) { const [up, down] = sunTimes(p); return day ? up + f * (down - up) : down + f * (24 - down + up) }
 
-  // 换季：一天一夜。日落、星空、日出各占一份时间，正午快点过；相位跟着时间匀着走，深夜里少走一点，结冰和化冰的那一小段放慢
-  const PART = { dusk: 1.12, night: 1.42, dawn: 1.12, noon: 1.0 }
-  function turn(P1, H1, days, moving) {
-    const P0 = P, H0 = H, dP = P1 - P0, dH = H1 - H0, n = 600, first = H0
-    const k = Math.min(3, days) - 1, seconds = Math.min([5, 6.8, 7.95][k], [4.9, 6.5, 7.9][k] * Math.max(.72, dH / 24 / days))
+  // 换季：一天一夜，正着倒着都行。日落、星空、日出各占一份时间，正午快点过；相位跟着时间匀着走，深夜里少走一点，结冰和化冰的那一小段放慢
+  const PART = { dusk: 1.3, night: 1.3, dawn: 1.3, noon: .8 }
+  function turn(P1, H1, moving) {
+    const P0 = P, H0 = H, dP = P1 - P0, dH = H1 - H0, n = 600
+    const seconds = (3.2 + Math.abs(dP) * 2.8) * Math.min(1.04, Math.max(.4, Math.abs(dH) / 24)) // 邻季约 3.9 秒，隔一季约 4.6 秒
     const cold = [0]; for (let i = 1; i <= n; i++) { const f = (((P0 + dP * (i - .5) / n) % 1) + 1) % 1; cold.push(cold[i - 1] + ((f > .755 && f < .85) || f > .95 || f < .03 ? 3 : 1)) }
     let phase = Array.from({ length: n + 1 }, (_, i) => i / n), at
     for (let round = 0; round < 2; round++) {
@@ -71,11 +72,10 @@ export function createClock(P, H = natural(P)) {
       for (let i = 0; i < n; i++) {
         const h = H0 + dH * (i + 1) / n, b = altAt(h, P0 + dP * phase[i + 1]), m = (a + b) / 2
         kind[i] = m < -9 ? 'night' : m > 12 ? 'noon' : b < a ? 'dusk' : 'dawn'
-        const day = Math.min(days - 1, Math.floor((h - first) / dH * days - 1e-9)), quick = days < 2 ? 1 : 1.32 - .64 * day / (days - 1) // 走好几天，一天比一天快
-        size[i] = (/dusk|dawn/.test(kind[i]) ? Math.abs(b - a) + .02 : dH / n) * quick; sum[kind[i]] = (sum[kind[i]] ?? 0) + size[i]; a = b
+        size[i] = /dusk|dawn/.test(kind[i]) ? Math.abs(b - a) + .02 : Math.abs(dH) / n; sum[kind[i]] = (sum[kind[i]] ?? 0) + size[i]; a = b
       }
       let slow = kind.map((k, i) => size[i] / sum[k] * PART[k])
-      const w = Math.round(n * .7 / dH); for (let r = 0; r < 3; r++) slow = slow.map((_, i) => { let t = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { t += slow[j]; c++ } return t / c }) // 快慢之间接顺
+      const w = Math.round(n * .7 / Math.abs(dH)); for (let r = 0; r < 3; r++) slow = slow.map((_, i) => { let t = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { t += slow[j]; c++ } return t / c }) // 快慢之间接顺
       const time = [0]; for (const v of slow) time.push(time[time.length - 1] + v)
       const total = time[n], ease = [0], seen = [0]
       for (let i = 1; i <= n; i++) { const u = (i - .5) / n; ease.push(ease[i - 1] + Math.min(1, (moving ? .6 : .12) + u / .07) * Math.min(1, .06 + (1 - u) / .13)) }
@@ -100,20 +100,21 @@ export function createClock(P, H = natural(P)) {
       if (trip) { trip.t += dt / trip.seconds; if (trip.t >= 1) land(); else [P, H] = trip.at(trip.t); return }
       P += dt / YEAR_SECONDS; H = at()
     },
-    // 去某一季：一路往前，走完整的昼夜，落在出发时那样的天光里。now 直接到
+    // 去某一季：走近的那一边（两边差不多远就顺着走），正着倒着都行，落在出发时那样的天光里。now 直接到
     season(p, now) {
       if (trip && trip.goal === p) { land(); return }
       const lamp = trip && 'lamp' in trip, from = trip?.from ?? (lamp ? moment(trip.path(1)[1], P) : moment(H, P)), moving = !!trip && !lamp
       const same = quarter(P) === quarter(p) && !moving
       trip = null; plan = null
-      let P1 = Math.floor(P) + p; if (same) P1 = Math.max(P, P1); else if (P1 < P - 1e-6) P1++
-      const dP = P1 - P, days = same ? 0 : Math.max(1, Math.ceil(dP / .25 - .3)), hour = hourOf(from, P1)
+      const dP = ((((p - P + .47) % 1) + 1) % 1) - .47, P1 = P + dP, hour = hourOf(from, P1), way = dP < 0 ? -1 : 1
       if (same) { // 已经在这一季：只挪到季中，天光不变
-        if (dP < .002) return settle()
-        const P0 = P, H0 = H, H1 = Math.max(H, hour + 24 * Math.round((H - hour) / 24)); travel((s) => [P0 + dP * s, H0 + (H1 - H0) * s], 1.6 + dP * 7)
+        if (Math.abs(dP) < .02) return settle()
+        const P0 = P, H0 = H, H1 = hour + 24 * Math.round((H - hour) / 24); travel((s) => [P0 + dP * s, H0 + (H1 - H0) * s], 1.2 + Math.abs(dP) * 7)
       } else {
-        let H1 = hour + 24 * Math.round((H + 24 * days - hour) / 24); while (H1 < H + 24 * (days - 1) + 14) H1 += 24
-        turn(P1, H1, days, moving)
+        // 从停着出发，走满一天一夜；半路改道，剩多少季节就走多少时辰，原路返回就是把刚才那段倒回去
+        const least = moving ? Math.min(14, Math.abs(dP) * 40) : 14
+        let H1 = hour + 24 * Math.round((H - hour) / 24); while ((H1 - H) * way < least) H1 += 24 * way
+        turn(P1, H1, moving)
       }
       trip.goal = p; trip.from = from; if (now) land()
     },

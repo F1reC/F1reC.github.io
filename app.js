@@ -4,7 +4,7 @@ import { createScene, WOOD } from './scene.js'
 import { createCord } from './cord.js'
 
 // 浏览器里还留着旧页面、却取到了这份新脚本：整页重新取一次，不混着用
-const V = '20261223b', kept = (v) => { try { return v ? sessionStorage.setItem('v', v) : sessionStorage.getItem('v') } catch { return V } }
+const V = '20261223c', kept = (v) => { try { return v ? sessionStorage.setItem('v', v) : sessionStorage.getItem('v') } catch { return V } }
 if (document.documentElement.dataset.v !== V && kept() !== V) { kept(V); location.reload(); await new Promise(() => {}) }
 
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)]
@@ -192,7 +192,7 @@ $('.row').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e
 addEventListener('resize', () => { html.classList.toggle('phone', stage.clientWidth / stage.clientHeight < .8); light(S.lit) })
 // 停着的时候补一帧（没有引擎就换一张静图），画好了再把上一幕撤掉
 const redraw = (undo) => Promise.resolve(scene.moving || scene.refresh()).finally(() => undo && undo())
-// 点一下：时间一路走过去，走完整的一天一夜，日落、星空、日出、雪线、叶色都看得见。还没走到时再点一次，直接到
+// 点一下：时间往近的那边走（往后顺着走，往前倒着走），走完整的一天一夜，日落、星空、日出、雪线、叶色都看得见。还没走到时再点一次，直接到
 function goSeason(p) {
   const jump = calm || !scene.live, undo = jump && scene.fade()
   clock.season(p, jump); redraw(undo)
